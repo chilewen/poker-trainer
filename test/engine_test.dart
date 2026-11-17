@@ -178,6 +178,16 @@ void main() {
         HandTier.monster);
   }, fast: true);
 
+  t('读牌：非三同花面上的明三条不能按顶对的全额弃牌线走', () {
+    // 底牌配公共对的三条（明三条）在 [_tierOf] 里只到 strong 档，但它只输
+    // 葫芦/四条，面对一条街的下注不该跟顶对吃同一个弃牌率。
+    final trips = HandReading.of(_cs('Kc 8c'), _cs('Qd 7h Kh Ks'));
+    expect(trips.category, HandCategory.trips);
+    expect(trips.tier, HandTier.strong);
+    expect(trips.strongFoldScale, lessThan(0.5),
+        reason: '明三条要明显低于顶对的全额弃牌线');
+  }, fast: true);
+
   t('读牌：阻断牌（诈唬选牌用）', () {
     // 牌面三张方片，手里握着 A♦：对手的坚果花被挡掉。
     final nut = HandReading.of(_cs('Ad 6c'), _cs('Kd 8d 2c 4h 9d'));
@@ -4582,6 +4592,17 @@ void main() {
         reason: '成花仍要压过顺子一线'
             '（成花 ${pct(flush.call + flush.raise)} '
             'vs 顺子 ${pct(straight.call + straight.raise)}）');
+  });
+
+  t('明三条面对转牌满池下注，不能按顶对频率弃牌', () {
+    // 复现实战线：AI 用 K♣8♣ 进池，翻牌 Q♦7♥K♥ 过牌，转牌 K♠ 面对 1 倍池。
+    // 修复前 strongFoldScale 在非三同花面返回 1.0，明三条会按顶对频率
+    // 弃约 8~9%；修复后只保留两成，应该明显低于 5%。
+    final trips = aiVsTurnBet('Kc 8c', 'Qd 7h Kh Ks', 1.0,
+        style: AiStyle.loosePassive, seeds: 800);
+    expect(trips.n, greaterThan(_trialSeeds(100)), reason: '样本要够');
+    expect(trips.fold, lessThan(0.05),
+        reason: '明三条不该按顶对频率弃牌（弃 ${(100 * trips.fold).round()}%）');
   });
 
   t('强牌档内部：河牌面对超池，超对不能跟顶对顶踢一起弃', () {

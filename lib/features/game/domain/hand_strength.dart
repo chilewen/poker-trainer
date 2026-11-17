@@ -407,11 +407,17 @@ class HandReading {
   ///     「别无脑打光」，不是「跟顶对一起弃」——探针实测三张方片牌面上面对
   ///     1.5 倍池，顺子弃 56%、三条弃 57%、两对弃 52%，跟顶对顶踢的 58%
   ///     几乎一样，[_tierOf] 里「以跟注为主」的意图根本没落地。
+  ///   · **非三同花面上的明三条**：[_tierOf] 把「底牌配公共对」的三条降到
+  ///     强牌，可它只输葫芦/四条，不能跟顶对共用同一条弃牌线。以前这里直接
+  ///     返回 1.0，实测 K♣8♣ 在 Q♦7♥K♥K♠ 面对转牌满池下注会以约 8~9% 的
+  ///     频率弃牌；现在按 0.2 折，保留一点混合频率但不按顶对走。
   /// 这些牌都打赢对手范围里的两对/三条/顶对，成色越硬越该跟。
   double get strongFoldScale {
     if (tier != HandTier.strong) return 1.0;
     if (overPair) return 0.4;
-    if (texture.maxSuitCount < 3) return 1.0;
+    if (texture.maxSuitCount < 3) {
+      return category == HandCategory.trips ? 0.2 : 1.0;
+    }
     return switch (category) {
       HandCategory.straight => 0.45,
       HandCategory.trips => 0.55,
