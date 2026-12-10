@@ -19,12 +19,14 @@
 |---|---|
 | `N` | 当前指标的有效机会数，不一定等于总手数 |
 | `bigBlind` | 该手配置的大盲筹码量，简称 BB；盲注变化只能发生在指定的新桌/新级别，本文件正常模式每桌固定 |
-| `grossCommitted` | hero 本手所有盲注、下注、跟注和加注的历史投入总和 |
-| `revertedChips` | 经补偿撤销的历史投入；`effectiveCommitted = grossCommitted - revertedChips` |
+| `grossCommitted` | hero 本手所有盲注、下注、跟注和加注的历史投入总和；逐座位聚合时写 `Σ grossCommitted_i` |
+| `revertedChips` | 经补偿撤销的历史投入；`effectiveCommitted = handContribution = grossCommitted - revertedChips` |
 | `uncalledReturned` | 本手退还给 hero 的未跟注投注，不包含作废手牌退款 |
-| `potWinnings` | hero 从主池和所有边池实际获得的奖励，包含分池和零头 |
-| `sawFlop` | hero 未在翻前弃牌且系统实际发出翻牌；翻前全下后发出的翻牌也计入 |
-| `reachedShowdown` | 本手实际发生公开底牌摊牌且 hero 未弃牌 |
+| `potWinnings` | hero 从主池和所有边池实际获得的奖励，包含分池和零头；与全桌 `potAwards_total` 区分 |
+| `sawFlop` | hero 未在翻前弃牌且系统实际发出翻牌；翻前全下后发出的翻牌也计入。当前五个指标未使用，保留为后续指标定义 |
+| `reachedShowdown` | 本手实际发生公开底牌摊牌且 hero 未弃牌。当前五个指标未使用，保留为后续指标定义 |
+
+`stakes` 定义为 `{smallBlind, bigBlind}` 的最小单位整数对。
 
 单 hero 手牌原始盈亏：
 
@@ -44,15 +46,17 @@ handNetBB = handNetChips / bigBlind
   "metricId": "vpip",
   "statVersion": "core-stats-v1",
   "status": "ok | insufficient_sample | not_applicable | unavailable",
-  "numerator": "4",
-  "opportunities": "6",
+  "numerator": 4,
+  "opportunities": 6,
   "value": null,
-  "unit": "ratio",
+  "unit": "ratio | bb-per-100 | bb | chips",
   "reason": null,
-  "ci95": null,
+  "ci95": { "low": null, "high": null, "method": "wilson | session-cluster-bootstrap | none", "level": 0.95 },
   "assumptions": []
 }
 ```
+
+- 计数一律使用 JSON 整数；BB/100 的 `unit` 为 `bb-per-100`，决策损失为 `bb`，原始筹码为 `chips`，VPIP/PFR 为 `ratio`。
 
 - `not_applicable`：没有适用机会，例如没有全下节点的 All-in EV；不得写成 0。
 - `insufficient_sample`：有机会但未达到该指标展示门槛，保留原始计数。
@@ -100,7 +104,7 @@ bb100 = 100 * sum(handNetChips_i) / (bigBlind * N)
 
 1. 以 `sessionId` 为 cluster，有放回抽取相同数量的 sessions，抽中的 session 带上其全部手牌；重复抽中就重复计入。
 2. 每次重采样按 `100 * sum(handNetBB) / sum(hands)` 重算 BB/100。
-3. 进行 2000 次，取结果的 2.5% 和 97.5% 分位。
+3. 进行 2000 次，取结果的 2.5% 和 97.5% 分位；分位数使用线性插值（`quantile(p, sorted) = sorted[floor((n-1)p)] + ((n-1)p - floor((n-1)p)) * (sorted[ceil((n-1)p)] - sorted[floor((n-1)p)])`）。
 4. 随机种子由 `canonical(StatQuery) + statVersion + "bb100-bootstrap"` 确定，保证重投影一致。
 
 该方法只处理部分 session 内相关性，不能证明盈利必然持续，也不能消除对手、桌型和策略变化造成的偏差。
@@ -149,7 +153,7 @@ pfr = preflopRaiseHands / preflopOpportunityHands
 ```
 
 - 分母与 VPIP 完全相同，确保两者可比较。
-- 分子：hero 在翻前执行至少一次 `raise` 或无人下注时主动 `bet` 的手牌；完整加注和短全下加注均算，同一手只计一次。
+- 分子：hero 在翻前执行至少一次 `raise` 的手牌；完整加注和短全下加注均算，同一手只计一次。
 - 盲注 post、check 和 call 不算 PFR。PFR 是 VPIP 的子集，任何有效夹具都必须满足 `PFR <= VPIP`。
 
 ### 4.2 VPIP / PFR 联合夹具
@@ -174,9 +178,9 @@ All-in EV 只校正**指定全下节点之后尚未发出的公共牌**，不校
 v1 为可解释和可精确回放，只计算以下 eligible hand：
 
 1. hero 已全下且至少一名对手跟注；
-2. 全下处理后所有未弃牌玩家均已全下，不再有任何下注动作；
+2. 全下处理后不再有任何下注动作（其他未弃牌玩家可以保留未投入筹码）；
 3. 最终发生摊牌，所有未弃牌玩家底牌可见，且底池和未跟注退回可完整重建；
-4. 全下节点在翻牌、转牌或河牌。v1 翻前全下返回 `unavailable(reason = preflopEnumerationNotEnabled)`，不得偷偷用少量抽样冒充精确值。
+4. 全下节点在翻牌、转牌或河牌。v1 翻前全下返回 `unavailable(reason = preflopEnumerationNotEnabled)`，不得偷偷用少量抽样冒充精确值。河牌全下没有剩余公共牌，`allInLuckDelta` 恒为 0，仍可纳入 eligible 但应在展示中标注「无剩余发牌」。
 
 ### 5.2 计算
 
@@ -184,7 +188,7 @@ v1 为可解释和可精确回放，只计算以下 eligible hand：
 
 - `C`：hero 的 `effectiveCommitted`；
 - `R`：hero 的 `uncalledReturned`；
-- 对每个主池/边池 `p`，先完成未跟注退回并确定 `potAmount_p`，再以已公开底牌和公共牌排除已知牌，**精确枚举**剩余公共牌组合；
+- 对每个主池/边池 `p`，先完成未跟注退回并确定 `potAmount_p`，再以已公开底牌和公共牌排除已知牌，**精确枚举**剩余公共牌组合；对 hero 不满足 `contribution ≥ level` 的池，`equityHero(p) = 0`，其 `potAmount_p` 不进入求和；
 - `equityHero(p)` 为 hero 在该池的平均获胜份额，平局按获胜人数和规则零头的期望份额计算。零头若依赖按钮，枚举时必须按同一规则计算，不能简单把零头平均到所有玩家。
 
 ```text
@@ -200,6 +204,8 @@ allInLuckDeltaChips = actualNetChips - expectedNetChips
 - `allInCoverage = eligibleAllInHands / calledAllInHands`。`calledAllInHands` 指 hero 全下且至少一名对手跟注的全部已识别手牌，不含无人跟注直接收池；分母仍包含翻前未启用、底牌缺失等不可用样本，同时列出各原因计数。
 
 不得把非 eligible 手牌的实际盈亏静默混入 `allInExpectedNetTotalBB`，也不得把该子集称为全样本调整盈亏或宣称 All-in EV 已剔除全部运气。若未来提供全样本 `AdjustedNetBB`，必须单独定义非 eligible 手牌和 missing 的处理规则。
+
+All-in EV 投影只消费 `allInEvaluated(status = available)` 事件；事件由 `evaluatorVersion` 固定的枚举器生成。重算必须提升 `statVersion` 或 `evaluatorVersion` 并全量重投影。
 
 ### 5.3 手工夹具
 
@@ -224,7 +230,7 @@ estimatedDecisionLossBB_i =
   (max EV(候选动作) - EV(玩家实际所选动作)) / bigBlindAmount
 ```
 
-- 候选集合必须包含实际动作；实际加注不在标准档位时单独加入。
+- 候选集合由 `candidateActionPolicyVersion` 固定，至少包含：`fold`、`call`、`0.5 × pot`、`0.75 × pot`、`1 × pot`、`all-in`；若实际加注不在上述档位，额外加入实际加注额。候选集合先按当前决策点的合法动作过滤，不存在的动作不参与比较；集合必须包含实际动作，且只对该集合比较结论。
 - EV 与 `bigBlindAmount` 使用相同筹码单位；计算保留内部精度，展示才保留 1 位小数。
 - 最优候选损失为 0，不使用含义不明的「次优备选」。
 - 候选 EV、范围、策略和动作集合由 `poker_ai` 的显式 `policyVersion / rangeVersion / modelVersion` 提供。没有可靠评估时记 `unavailable`，不能默认为 0。
@@ -244,7 +250,7 @@ estimateCoverage = estimatedDecisionCount / eligibleDecisionCount
 - `decisionLossTotalBB` 在覆盖率不足 100% 时只是**已估算部分合计**，界面必须标为 `observedEstimatedDecisionLossBB` 并同时展示覆盖率，不得称为全样本总损失。
 - 分街聚合只对该街决策求和，不声称跨街联合最优。
 - 不同 `policyVersion / rangeVersion / modelVersion` 默认分组；跨版本汇总必须重算旧决策或明确标为混合版本，不得静默平均。
-- 漏洞排行按 `decisionLossTotalBB` 排序前，必须满足 §1.4 的决策数、覆盖率和对应切片机会条件。VPIP/PFR 只能作为证据，不因偏离某个参考值就直接折算成 EV 损失。
+- 漏洞排行按 `decisionLossMeanBB` 排序（并附 95% CI 或 bootstrap 区间），`decisionLossTotalBB` 只作描述；排序前必须满足 §1.4 的决策数、覆盖率和对应切片机会条件。每个切片至少 30 个成功估算决策才参与排行，否则显示 `insufficient_sample`。VPIP/PFR 只能作为证据，不因偏离某个参考值就直接折算成 EV 损失。
 
 ### 6.3 手工夹具
 
@@ -256,7 +262,7 @@ BB = 100，某决策的候选净 EV 为：fold = 0、call = 80、minRaise = 60�
 
 ## 7. 查询、版本与重投影
 
-- 先应用时间、模式、桌型、位置、stakes、辅助资格等筛选，再在结果内按稳定顺序应用 `lastNHands`，最后计算各指标自己的机会分母。
+- 先应用时间、模式、桌型、位置、stakes、辅助资格等筛选，再在结果内按 `(tableId, handStarted.seq)` 升序应用 `lastNHands`（取最后 N 手），最后计算各指标自己的机会分母。
 - 同一指标在不同筛选切片独立判断样本状态，不能用全库手数替代切片机会数。
 - `statVersion` 或参考配置变化必须重投影；原始玩法事件不变。
 - 缓存键包含规范化 `StatQuery`、`statVersion` 和 `dataVersion`；百分比或 BB 的展示舍入不得参与缓存事实值。
@@ -270,3 +276,6 @@ BB = 100，某决策的候选净 EV 为：fold = 0、call = 80、minRaise = 60�
 4. 多人和边池 All-in EV 的精确枚举、平局与按钮零头、原始/期望/差值守恒。
 5. 决策候选包含实际动作、不可用覆盖率、模型版本分组和离散加注边界。
 6. 全量投影与增量投影一致，重复事件/重复恢复不会重复计数，固定 bootstrap 种子结果一致。
+7. 单挑 SB 50 / 短 BB 40 全下、最高投入者弃牌、走牌与短 BB、撤销边界（`streetAlreadyAdvanced`）分别返回正确状态与金额。
+8. `eligibleForOfficialStats` 初值、辅助事件置 false、快照恢复后保持 false。
+9. `stateHash` 自引用排除、`active_tables.snapshot_hash = snapshots.state_hash`、golden 归一化字段。

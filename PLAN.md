@@ -226,6 +226,7 @@ PositionRole roleFor({required int seat, required int button, required int seatC
 
 - `BTN / SB / BB` 恒定
 - `ep / mp / lp` 使用规则表 §4.2 的逐桌型显式映射，不在运行时临时三等分
+- 短桌缺失的角色返回 `not_applicable`，不参与跨桌型合并；9 人桌为保持 2/2/2 分桶，HJ 归入 `lp`（8 人桌 HJ 为 `mp`），按角色聚合时必须保留 `seatCount` 并可拆分
 - 纯函数，单测覆盖 2~9 全部人数组合
 
 归一化对照视图最多使用 6 个角色桶，但不得因此丢弃 `seatCount` 或精确位置。跨桌型合并必须明确标识并可按桌型拆分；默认同时提供分桌型结果，不能把角色相同直接解释为策略条件完全相同。
