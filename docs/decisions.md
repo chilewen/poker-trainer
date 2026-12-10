@@ -41,6 +41,12 @@
 
 - P0 马脚只依赖下注节奏（文本/高亮即可表达），**不引入 Rive**；头像用静态资源 + 简单帧动画占位。Rive 随 v1.1 微表情美术引入（[PLAN.md](../PLAN.md) §6）。
 
+### D-009 v1 决策 EV 范围、foldCurve 基准与宿敌作用域
+
+- **W7 决策 EV 只对「单挑、翻后」的决策出估算损失**；翻前、多人（>2 人）与动作过滤未定义的公开动作序列归入 `outOfScope`，不计入 `eligibleDecisionCount`，不使用 `unavailable`（[decision-ev-spec](decision-ev-spec.md#72-outofscope计入-outofscopedecisioncount-并披露不计入分母) §7.2）。
+- **foldCurve 采用 ai-policy-spec §5.3 的单调递增表**（老张 450/550/650/750、小王 100/150/200/250、阿飞 150/200/250/300、陈姐 350/450/550/650、李工 300/400/500/600、实习生 250/350/450/550），作为 v1 校准初值；后续调参走 `personaRevision`，不改变 schema 语义。
+- **`opponentId` 按 `tableId` 生成**；宿敌战绩与适应只在同一张桌内累计，新桌/补位从零开始；跨桌持久化列入 v1.1，不在 v1 承诺（[正常模式规则表](normal-mode-rules.md#2-座位身份与筹码) §2、[AI 策略引擎规格](ai-policy-spec.md#6-对手适应剥削-hero护栏) §6）。
+
 ## 待确认（Q）
 
 > 不阻塞 W0–W2；按「最晚确认时点」排序。
