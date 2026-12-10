@@ -34,7 +34,7 @@
 ## 2. 座位、身份与筹码
 
 - 逻辑座位编号为 `0 .. seatCount - 1`，顺时针递增。hero 固定在逻辑座位 0，UI 的底部居中展示不改变逻辑顺序。
-- 每个座位保存 `playerId`；AI 另外保存 `personaId` 和 `opponentId`。人格相同不等于同一对手，对手笔记、适应和宿敌统计按 `opponentId` 关联。
+- 每个座位保存 `playerId`；AI 另外保存 `personaId` 和 `opponentId`。人格相同不等于同一对手，对手笔记、适应和宿敌统计按 `opponentId` 关联。`opponentId` 按 `tableId` 生成：新桌创建新 `opponentId`，适应与宿敌统计从零开始；同一 `tableId` 内跨 session 保留。
 - `seatCount` 是正常模式固定桌型，不因补位改变。每手开始时所有座位必须已有可用玩家和筹码，否则不得发牌。
 - 每个动作中的 `stack` 指尚未投入本手的可用筹码；`streetContribution` 指本街当前有效投入；`handContribution` 指本手当前有效累计投入，包含盲注、跟注并随撤销补偿恢复；`effectiveCommitted ≡ handContribution`。历史全部投入另以逐座位字段 `grossCommitted_i` 审计，聚合时写 `Σ grossCommitted_i`。
 

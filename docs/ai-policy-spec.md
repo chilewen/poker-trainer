@@ -242,7 +242,7 @@ class AdaptationState {
 | 单参数累计上限 | ±25% × `exploitStrength` |
 | 该人格全部调整总上限 | ±40% × `exploitStrength`（按参数基线百分比加总封顶） |
 | 同一统计再触发冷却 | 50 手 |
-| 调整生效范围 | 该 `opponentId` 的后续手牌；`opponentReplaced` 后新对手从基线开始 |
+| 调整生效范围 | 该 `opponentId` 的后续手牌；同一 `tableId` 内跨 session 保留；`opponentReplaced` 或新桌（新 `opponentId`）后从基线开始 |
 
 - 调整跨过一次步长阈值时，生成一条**剥削提示**（公开信息，来自公开动作统计，合法）：模板按人格命名，如「{ displayName }注意到你很少弃牌」。文案表固定为 `adaptation-v1` 的一部分；同一调整只提示一次。
 - **适应状态是公共动作事件的确定性投影**：`AdaptationState = Reduce(公共动作事件 × persona × adaptation-v1)`。缓存存 `poker_data` 独立表（可随时丢弃重建），**不进玩法快照、不进事件流**；`opponentReplaced` 后旧对手投影归档、新对手从零开始。

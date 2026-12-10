@@ -105,7 +105,7 @@ JSON 字段使用 camelCase，事件类型使用 lowerCamelCase。通用结构�
 | `tablePaused` / `tableResumed` | `reason = appBackground / userPause / recovery`、`lastCommittedSeq`；恢复事件不得产生新手牌 | public |
 | `tableClosed` | `reason = leftTable / abandoned / heroBusted`、最终筹码、`finalHandStatus = completed / abandoned / none` | public |
 
-补码、补位和离桌只能位于两手之间。`tableCreated` 必须同时写入首个 `sessionStarted`，两者与首个活跃快照在同一事务提交。
+补码、补位和离桌只能位于两手之间。`tableCreated` 必须同时写入首个 `sessionStarted`，两者与首个活跃快照在同一事务提交。`opponentId` 按 `tableId` 生成；新桌创建新 `opponentId`，不得复用旧桌 ID。
 
 ### 3.2 手牌与随机信息
 

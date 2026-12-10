@@ -30,7 +30,7 @@
 ### D-006 对手笔记与宿敌战绩存储
 
 - 笔记是用户内容，**不进玩法事件流**：drift 独立表 `opponent_notes(opponent_id PK, content, updated_at_utc)`，按 `opponentId` 关联（[正常模式规则表](normal-mode-rules.md#2-座位身份与筹码) §2：人格相同 ≠ 同一对手）。
-- 宿敌战绩与适应统计 = 公共事件投影按 `opponentId` 分组，`opponentReplaced` 后新对手从零开始（[AI 策略引擎规格](ai-policy-spec.md#6-对手适应剥削-hero护栏) §6）。
+- 宿敌战绩与适应统计 = 公共事件投影按 `opponentId` 分组；`opponentId` 按 `tableId` 生成，同一 `tableId` 内跨 session 保留，`opponentReplaced` 或新桌后新对手从零开始（[AI 策略引擎规格](ai-policy-spec.md#6-对手适应剥削-hero护栏) §6）。
 
 ### D-007 AI 节奏字段进入事件
 
