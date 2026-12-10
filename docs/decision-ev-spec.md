@@ -146,7 +146,7 @@ hero 的行动决策点、未全下、有效候选 ≥ 2、手牌状态正常（
 
 ### 8.2 `modelVersion` 与分组
 
-`modelVersion = "<personaId>@persona-v1.r<N>"`（对手人格参数版本）+ `decision-ev-v1` + `candidate-policy-v1` 三元组进入统计分组；跨版本汇总必须重算或明确标注混合（[core-metrics.md](core-metrics.md#62-聚合) §6.2）。
+`modelVersion = "<personaId>@persona-v1.r<N>"`（对手人格参数版本）、`policyVersion = decision-ev-v1`、`candidatePolicyVersion = candidate-policy-v1` 三个独立字段进入统计分组，不得拼成单一字符串；跨版本汇总必须重算或明确标注混合（[core-metrics.md](core-metrics.md#62-聚合) §6.2）。
 
 ### 8.3 假设摘要（界面必展示）
 
@@ -190,7 +190,7 @@ EV(fold)           = 500
 ### 10.3 候选集合边界
 
 - 短筹码：stack 300、pot 1000 时 `bet50 = 500 > 300` → 并入 allIn；`allIn to = 300`，档位按 300/1000 = 0.3 → ≤1/3 桶。
-- hero 实际加注到 620（非档位）→ 候选集追加 `bet620`，且比较结论只对该 6 元集合有效。
+- hero 实际加注到 620（非档位）→ 候选集追加 `bet620`，且比较结论只对该 7 元集合有效。
 - `toCall = 0` 时无 `call` 候选（check 即 call 语义），`fold` 仍生成且 EV 精确等于当前 stack。
 
 ### 10.4 多人与短筹码

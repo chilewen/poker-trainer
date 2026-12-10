@@ -169,7 +169,7 @@ JSON 字段使用 camelCase，事件类型使用 lowerCamelCase。通用结构�
 - `betLevelAfter`、`lastFullRaiseSizeAfter` 和 `isFullRaise` 用于审计，回放时仍须按 `normal-rules-v1` 重新计算并校验。
 - `decisionDurationActiveMs` 只统计该玩家前台可行动时间；AI 计算时间与人格刻意节奏分开记录，不能混成玩家思考时间。
 
-AI 产生的 `actionApplied` 额外携带两个扩展字段（定义见 [AI 策略引擎规格](ai-policy-spec.md#8-下注节奏马脚w8) §8）：`performedPaceMs`（人格表演节奏，即玩家看到的下注速度，`public`，玩法信息）与 `computeDurationMs`（isolate 真实计算耗时，`system`，仅诊断）。hero 动作不携带这两个字段；下注节奏回放以 `performedPaceMs` 为准，不以事件间 `occurredAtUtc` 差值推导。
+AI 产生的 `actionApplied` 额外携带 `performedPaceMs`（人格表演节奏，即玩家看到的下注速度，`public`，玩法信息）；`computeDurationMs`（isolate 真实计算耗时）记录在独立的 `system` 事件 `aiComputationRecorded` 中，不进入 public `actionApplied`。hero 动作不携带 `performedPaceMs`；下注节奏回放以 `performedPaceMs` 为准，不以事件间 `occurredAtUtc` 差值推导。
 
 ### 3.4 结算
 
@@ -191,7 +191,8 @@ AI 产生的 `actionApplied` 额外携带两个扩展字段（定义见 [AI 策�
 | `realtimeDecisionEvShown` | `decisionId`、候选 EV 有理数、范围/模型/策略版本、展示位置；事件自身序号即实际展示时点 | owner |
 | `hintShown` | `hintType`、假设摘要；不得含真实对手底牌 | owner |
 | `actionReverted` | `targetActionEventId`、恢复后状态哈希、补偿金额和随机游标 | public |
-| `decisionEvaluated` | `decisionId`、`decisionSeq`、`status`、`modelVersion`、`rangeVersion`、`policyVersion`、候选 EV、所选动作、损失或不可用原因 | owner |
+| `aiComputationRecorded` | `decisionId`、`computeDurationMs`、`producerVersion`；仅诊断，不参与玩法 | system |
+| `decisionEvaluated` | `decisionId`、`decisionSeq`、`status`、`modelVersion`、`policyVersion`、`rangeVersion`、`candidatePolicyVersion`、候选 EV、所选动作、损失或不可用原因 | owner |
 | `allInEvaluated` | `asOfEventSeq`、`method = exactEnumeration`、`evaluatorVersion`、逐池权益、期望/实际/差值、状态与不可用原因 | system |
 
 `realtimeEquityShown` 与 `realtimeDecisionEvShown` 记录**实际展示**，不是只计算未显示；两者可携带或引用对应评估，但必须发生在玩家动作之前。同一决策、同一评估版本只记录首次展示，动画帧和重复重建不得重复写事件；这里「实质变化」指 equity 变化超过 0.1 个百分点、候选动作集合变化、模型/范围版本变化或展示位置变化之一。`decisionEvaluated` 仍在动作确定后记录 `chosenActionEventId`，并可引用此前的展示事件。reducer 一旦读到任一实时展示、`hintShown` 或 `actionReverted`，就必须把该手永久标记为辅助训练并失去正式资格；不得由 UI 在结算时补写资格掩盖此前展示。

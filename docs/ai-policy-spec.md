@@ -12,8 +12,9 @@
 | `persona-v1` | 6 个 P0 人格的参数值（§5） | 任一人格参数变更只影响该人格的 `personaRevision`，用于统计分组 |
 | `preflop-chart-v1` | 项目内置翻前基线范围表（§4.4） | 表数据变更提升版本；不得宣称 GTO |
 | `adaptation-v1` | 对手适应的护栏数值与映射（§6） | 数值变更提升版本，适应投影需重建 |
+| `personaRevision` | 每个人格的参数修订号（`r<N>`），用于 `modelVersion` 分组 | 参数值变更时递增；不改变 schema |
 
-人格参数进入 `decisionEvaluated` 的 `modelVersion` 分组口径：`modelVersion = "<personaId>@persona-v1.r<N>"`，`r<N>` 为该人格参数修订号。
+人格参数进入 `decisionEvaluated` 的 `modelVersion` 分组口径：`modelVersion = "<personaId>@persona-v1.r<N>"`，`r<N>` 为该人格参数修订号。EV 算法版本与候选集合版本分别记录在 `policyVersion` 与 `candidatePolicyVersion`，不得拼进 `modelVersion`。
 
 ## 2. 对手范围表示法
 
@@ -25,9 +26,10 @@
 /// rank 2..14；suit 固定顺序 s,h,d,c（花色无大小，仅编码）。
 /// 矩阵键：对子 "TT"、同花 "AKs"（上三角）、杂色 "AKo"（下三角）。
 class RangeMatrix {
-  final String rangeId;          // 诊断用
+  final String rangeId;          // 诊断用，不参与采样
   final RangeSource source;      // personaBaseline / actionFiltered / userAssumed
   final Map<String, int> weightPermille; // 0..1000；省略键视为 0
+  String get rangeHash;          // sha256(canonical(weightPermille))，采样与 golden 的稳定键
 }
 
 enum RangeSource { personaBaseline, actionFiltered, userAssumed }
@@ -39,7 +41,7 @@ enum RangeSource { personaBaseline, actionFiltered, userAssumed }
 
 ### 2.2 确定性采样
 
-从范围采样一手具体底牌必须使用**注入的种子**：按组合展开（权重 → 累积分布），用确定性可重放的伪随机流（如 splitmix64）抽取。同一 `(rangeId, seed)` 必须得到同一结果；测试覆盖所有 169 格均可被抽到。
+从范围采样一手具体底牌必须使用**注入的种子**：按组合展开（权重 → 累积分布），用确定性可重放的伪随机流（如 splitmix64）抽取。同一 `(rangeHash, seed)` 必须得到同一结果；`rangeId` 只作诊断，不参与采样。测试覆盖所有 169 格均可被抽到。
 
 ### 2.3 信息边界
 
@@ -56,15 +58,18 @@ enum RangeSource { personaBaseline, actionFiltered, userAssumed }
 class StrategyEngine {
   AiDecision decide({
     required AiDecisionView view,      // event-schema §2.2
-    required PersonaConfig persona,
-    required AdaptationState? adaptation, // 可空：无足够样本时为基线
+    required PersonaConfig persona,     // §5.1
+    required AdaptationState? adaptation, // §6.2；可空：无足够样本时为基线
     required int decisionSeed,           // §7.2 派生
   });
 }
 
+enum CharsAction { fold, check, call, bet, raise }
+
 class AiDecision {
-  final CharsAction action;   // fold/check/call/bet/raise + isAllIn 语义与规则表 §6.2 一致
-  final int amountTo;         // bet/raise 的 to 值（筹码最小单位）
+  final CharsAction action;   // 与规则表 §6.2 的 fold/check/call/bet/raise 一致
+  final bool isAllIn;         // 全下语义由规则表 §6.2 补充
+  final int amountTo;         // bet/raise 的 to 值；fold/check 为 0（筹码最小单位）
   final int performedPaceMs;  // 表演节奏（§8），与计算耗时分离
 }
 ```
@@ -86,11 +91,26 @@ class PreflopPolicy {
   final Map<PositionRole, RangeMatrix> openRange;      // 未加注底池的开放加注范围
   final Map<PositionRole, RangeMatrix> callOpenRange;  // 面对开放加注的跟注范围
   final Map<PositionRole, RangeMatrix> threeBetRange;  // 3-Bet 范围
-  final int openRaiseSizeBB;
-  final int threeBetSizeBB;
+  final int openRaiseSizePermille;   // 1000 = 1BB；2500 = 2.5BB
+  final int threeBetSizePermille;    // 1000 = 1BB；通常为 open 的 3 倍
   final int limpRatePermille;        // 开放位以 limp 入池的概率（实习生）
   final int blindCompleteRatePermille; // SB 主动补齐概率
   final bool positionAgnostic;       // true 时全部位置使用同一组范围（实习生）
+}
+
+class PostflopPolicy {
+  final int blindCheckRaisePermille;    // BB 无加注底池的 check-raise 混合
+  final int cBetFreqPermille;
+  final int cBetSizePermille;           // ×pot
+  final int doubleBarrelPermille;
+  final int tripleBarrelPermille;
+  final int riverBluffPermille;
+  final int riverBluffSizePermille;     // ×pot
+  final int valueBetThresholdPermille;  // equity vs 范围
+  final int trapRatePermille;           // 强牌先 check 慢打
+  final int checkRaisePermille;
+  final int multiwayBluffDecayPermille; // 每多 1 个未弃对手，诈唬频率 ×
+  final int potOddsErrorPermille;       // 赔率误读偏置
 }
 ```
 
@@ -118,6 +138,16 @@ class PreflopPolicy {
 
 数值为**校准初值**，以 §9 模拟验证落带为准；校准流程允许微调数值（提升 `personaRevision`），不得改动 schema 语义。
 
+```dart
+class PersonaConfig {
+  final String personaId;
+  final PreflopPolicy preflop;
+  final PostflopPolicy postflop;
+  final TellsProfile tells;            // 见 §8.2
+  final int exploitStrengthPermille;   // 见 §6
+}
+```
+
 ### 5.1 主表
 
 | 参数 | 老张·岩石 | 小王·跟注站 | 阿飞·疯子 | 陈姐·演员 | 李工·职业 | 实习生·鱼 |
@@ -125,7 +155,8 @@ class PreflopPolicy {
 | `personaId` | `laozhang_rock` | `xiaowang_calling` | `afei_manic` | `chenjie_actor` | `ligong_pro` | `shixisheng_fish` |
 | 目标 VPIP（±3pp） | 10 | 55 | 70 | 25 | 22 | 40（±5pp） |
 | 目标 PFR（±3pp） | 8 | 6 | 45 | 20 | 18 | 8 |
-| openRaiseSizeBB | 3 | 2.5 | 3 | 2.5 | 2.5 | 2 |
+| `openRaiseSizePermille` | 3000 | 2500 | 3000 | 2500 | 2500 | 2000 |
+| `threeBetSizePermille` | 9000 | 7500 | 9000 | 7500 | 7500 | 6000 |
 | 三档 open 范围宽（ep/btn） | 8% / 12% | 15% / 25% | 35% / 55% | 14% / 24% | 16% / 42% | 10% / 10%（agnostic） |
 | callOpenRange 相对宽 | 窄（0.5×） | 极宽（2.5×） | 宽（1.2×） | 中（0.9×） | 平衡（1.0×） | 极宽（3×） |
 | 3-Bet 范围宽 | 2% | 0.5% | 14% | 7% | 9% | 1% |
@@ -141,9 +172,12 @@ class PreflopPolicy {
 | `valueBetThresholdPermille`（equity vs 范围） | 700 | 650 | 550 | 650 | 580 | 700 |
 | `trapRatePermille`（强牌先 check 慢打） | 100 | 0 | 0 | 400 | 50 | 0 |
 | `checkRaisePermille` | 30 | 0 | 150 | 80 | 70 | 0 |
+| `blindCheckRaisePermille` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `multiwayBluffDecayPermille`（每多 1 个未弃对手，诈唬频率 ×） | 800 | 1000 | 800 | 850 | 750 | 1000 |
 | `potOddsErrorPermille`（赔率误读偏置） | 0 | 400 | 300 | 0 | 0 | 500 |
 | 适应利用强度 `exploitStrengthPermille` | 400 | 100 | 900 | 600 | 700 | 100 |
+
+> 表中百分比为可读摘要，实际权重以 permille 存储（8% = 80‰）；`callOpenRange 相对宽` 以 `preflop-chart-v1` 对应桶为基准。
 
 ### 5.2 关键语义
 
@@ -185,10 +219,25 @@ class PreflopPolicy {
 
 ### 6.2 数值护栏（`adaptation-v1`）
 
+```dart
+class AdaptationState {
+  final String opponentId;
+  final int handsObserved;
+  final int vpipPermille;
+  final int pfrPermille;
+  final int foldTo3betPermille;
+  final int foldToStealPermille;
+  final int cbetFoldPermille;
+  final int lastAdjustmentHand;
+  final Map<String, int> adjustmentPermille; // 参数名 → 当前调整量
+  String get stateHash; // sha256(canonical(...))
+}
+```
+
 | 护栏 | v1 值 |
 |---|---|
 | 最少机会数（每统计独立） | 30 |
-| 样本衰减 | 指数半衰期 150 手（permille 整数权重，逐手右移实现） |
+| 样本衰减 | 指数半衰期 150 手：每手权重乘以 `2^(-1/150) ≈ 0.99539`，以 permille 定点实现（每手乘 995‰ 并保留余数） |
 | 单次调整步长 | ≤ 该参数基线的 10% |
 | 单参数累计上限 | ±25% × `exploitStrength` |
 | 该人格全部调整总上限 | ±40% × `exploitStrength`（按参数基线百分比加总封顶） |
@@ -221,7 +270,7 @@ decisionSeed = sha256(tableId | handId | decisionId | personaId | adaptationStat
 
 | 量 | 含义 | 记录位置与可见性 |
 |---|---|---|
-| `computeDurationMs` | isolate 内真实计算耗时（诚实测量，不表演） | 诊断日志 / `system`；不作为玩法信息 |
+| `computeDurationMs` | isolate 内真实计算耗时（诚实测量，不表演） | 独立 `system` 事件 `aiComputationRecorded`；不作为玩法信息，不进入 public `actionApplied` |
 | `performedPaceMs` | 按人格节奏分布抽样得到的**表演等待时长**，即玩家看到的下注速度 | `actionApplied`（AI 动作）payload 扩展字段，`public` —— 下注速度本身就是玩法信息 |
 
 事件 Schema 的扩展字段定义见 [事件 Schema](event-schema.md#33-盲注与动作) §3.3 补充段。玩家自己的 `decisionDurationActiveMs` 语义不变（前台可行动时间，不含表演）。

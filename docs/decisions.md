@@ -7,7 +7,7 @@
 ### D-001 扑克牌编码
 
 - 牌面字符串：rank ∈ `2-9,T,J,Q,K,A`、suit ∈ `s,h,d,c`（黑桃/红心/方块/梅花），如 `As`、`Td`。
-- 内部整数编码：rank 2..14，suit 0..3；`card = rank * 4 + suit`（0..51），比较只按 rank（[正常模式规则表](normal-mode-rules.md#73-摊牌与牌型) §7.3 花色无大小）。
+- 内部整数编码：rank 2..14，suit 0..3；`card = (rank - 2) * 4 + suit`（0..51），比较只按 rank（[正常模式规则表](normal-mode-rules.md#73-摊牌与牌型) §7.3 花色无大小）。
 - 事件 payload 中牌面用字符串数组；评估器内部用整数编码，转换只发生在边界。
 
 ### D-002 ULID 生成
@@ -34,7 +34,7 @@
 
 ### D-007 AI 节奏字段进入事件
 
-- `actionApplied`（AI 动作）payload 扩展 `performedPaceMs`（public，玩法信息）与 `computeDurationMs`（system，诊断）；定义见 [AI 策略引擎规格](ai-policy-spec.md#8-下注节奏马脚w8) §8、Schema 落点见 [事件 Schema](event-schema.md#33-盲注与动作) §3.3 补充段。
+- `actionApplied`（AI 动作）payload 扩展 `performedPaceMs`（public，玩法信息）；`computeDurationMs` 记录在独立的 `system` 事件 `aiComputationRecorded` 中，不进入 public `actionApplied`。定义见 [AI 策略引擎规格](ai-policy-spec.md#8-下注节奏马脚w8) §8、Schema 落点见 [事件 Schema](event-schema.md#33-盲注与动作) §3.3 补充段。
 
 ### D-008 Rive 依赖时点
 
