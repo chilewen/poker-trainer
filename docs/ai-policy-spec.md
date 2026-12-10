@@ -37,7 +37,7 @@ enum RangeSource { personaBaseline, actionFiltered, userAssumed }
 
 - 每格组合数固定：对子 6、同花 4、杂色 12。有效组合权重 = `weightPermille × combos / 1000`。
 - 序列化必须规范：按固定 169 格顺序输出，省略 0 权重格；用于哈希与 golden 比较。
-- 与公共牌相交（移除死牌）只减少组合计数，不改权重；必须提供 `normalize()`（总权重归一为可选操作，不改变相对概率）。
+- 与公共牌相交（移除死牌）只减少组合计数，不改权重；必须提供 `normalize()`。`rangeHash` 必须在归一化之后计算；归一化是哈希前的强制步骤，禁止对未归一的矩阵计算哈希（否则 `rangeHash` 会随归一化变化，破坏采样确定性）。
 
 ### 2.2 确定性采样
 
@@ -124,11 +124,12 @@ class PostflopPolicy {
 
 1. 从该对手 `personaBaseline` 的对应阶段范围出发；
 2. 依序应用其已发生的公开动作：若某组合在人格参数下**不可能**产生该动作序列（如老张翻前 limp——`limpRatePermille = 0`），该组合权重置 0；
-3. 「可能」的判定只允许使用人格公开参数（范围表 + 频率参数），阈值判断必须确定性（频率参数按权重比例缩放保留组合，不做随机抽样）。
+3. 「可能」的判定只允许使用人格公开参数（范围表 + 频率参数）。频率型动作按**组合级确定性选择**处理：按该动作的 `propensityOrder` 对组合排序（limp / blind complete / call 用 weakestFirst，3-bet / raise 用 strongestFirst），保留累计权重达到 `frequencyPermille` 的组合，最后一档按比例截断，其余置 0。不得对全部组合乘同一比例（归一化后是恒等变换，`rangeHash` 不变）。
 
 过滤后的范围记 `actionFiltered`，作为翻后决策与 EV 估算（[decision-ev-spec](decision-ev-spec.md) §3）的对手范围输入。
 
-- **v1 范围**：动作过滤只覆盖 open / 面对 open 跟注 / 3-bet / limp / blind complete；其他公开动作序列（4-bet、3-bet call、limp-call、翻后 check-raise 等）没有完整条件范围，返回 `unavailable(actionFilterNotDefined)`，不得用统一缩放近似。
+- **v1 范围**：动作过滤只覆盖 open / 面对 open 跟注 / 3-bet / limp / blind complete；其他公开动作序列（4-bet、3-bet call、limp-call、翻后 check-raise 等）归入 decision-ev-spec §7.2 的 `outOfScope`，不进入 EV 计算。
+- 夹具：实习生 limp 后的 `rangeHash` 必须与 `personaBaseline` 不同；老张 limp（`limpRatePermille = 0`）过滤后为空，EV 返回 `unavailable(rangeMissing)`。
 
 ### 4.4 `preflop-chart-v1` 基线表
 
@@ -191,26 +192,26 @@ class PersonaConfig {
 
 ### 5.3 供 EV 使用的弃牌曲线（`foldCurve`）
 
-每个人格声明面对下注（单挑、翻后）按注额档位的弃牌频率（千分比），档位 `≤1/3、≤2/3、≤1×、>1×` pot，`pot` 定义见 [decision-ev-spec](decision-ev-spec.md#2-候选集合candidate-policy-v1) §2：
+每个人格声明面对下注（单挑、翻后）按注额档位的弃牌频率（千分比），档位 `≤1/3、≤2/3、≤1×、>1×`，按 `betSize = targetTo − currentBet`、`bucket = betSize / potNow` 计算（与 [decision-ev-spec](decision-ev-spec.md#2-候选集合candidate-policy-v1) §2.1 一致）；`potNow` 为下注前底池。弃牌率必须随注额档位递增。
 
 | 人格 | ≤1/3 | ≤2/3 | ≤1× | >1× |
 |---|---|---|---|---|
-| 老张 | 650 | 500 | 350 | 200 |
-| 小王 | 250 | 150 | 80 | 30 |
-| 阿飞 | 200 | 120 | 80 | 40 |
-| 陈姐 | 500 | 420 | 350 | 250 |
-| 李工 | 550 | 420 | 300 | 120 |
-| 实习生 | 350 | 250 | 180 | 80 |
+| 老张 | 450 | 550 | 650 | 750 |
+| 小王 | 100 | 150 | 200 | 250 |
+| 阿飞 | 150 | 200 | 250 | 300 |
+| 陈姐 | 350 | 450 | 550 | 650 |
+| 李工 | 300 | 400 | 500 | 600 |
+| 实习生 | 250 | 350 | 450 | 550 |
 
-- 该曲线同时是人格**自己**面对下注的防守基线（策略引擎与动作过滤共用同一张表，保证「他用什么防守」与「别人估算他怎么防守」一致）。
-- **v1 范围**：曲线只覆盖「单挑、翻后」；翻前、多人（>2 人）场景没有完整响应模型，EV 估算返回 `unavailable(foldCurveNotDefined)`，不得用单挑曲线外推。
+- 该曲线是 **EV 专用的近似响应曲线**；AI 自己的防守由底池赔率 + `potOddsErrorPermille` + equity 决定（§5.2），两者不同源，不得宣称「共用同一张表」。
+- **v1 范围**：曲线只覆盖「单挑、翻后」；翻前、多人（>2 人）归入 [decision-ev-spec](decision-ev-spec.md#72-outofscope计入-outofscopedecisioncount-并披露不计入分母) §7.2 的 `outOfScope`，不计算 EV，不使用 `unavailable`。
 - EV 引擎消费此曲线时的精确语义见 [decision-ev-spec](decision-ev-spec.md#4-对手响应模型) §4。
 
 ## 6. 对手适应（剥削 hero）护栏
 
 ### 6.1 跟踪统计与触发映射
 
-只统计 **hero 的公开动作**（v1 跟 5 项）：`vpip`、`pfr`、`foldTo3bet`、`foldToSteal`、`cbetFold`（hero 面对翻牌 c-Bet 的弃牌率）。
+只统计 **hero 的公开动作**（v1 跟踪 5 项）：`vpip`、`pfr`、`foldTo3bet`、`foldToSteal`、`cbetFold`（又称 `foldToCBetPct`，hero 面对翻牌 c-Bet 的弃牌率）。触发调整只用 4 项；`pfr` 仅用于画像，不单独触发调整。
 
 | hero 统计触发（达到最少机会后） | 调整目标参数 | 方向 |
 |---|---|---|
@@ -248,6 +249,8 @@ class AdaptationState {
 | 同一统计再触发冷却 | 50 手 |
 | 调整生效范围 | 该 `opponentId` 的后续手牌；同一 `tableId` 内跨 session 保留；`opponentReplaced` 或新桌（新 `opponentId`）后从基线开始 |
 
+- **调整量裁剪**：`effect = min(step, remainingCap)`；`step ≤ 10% × baseline`；`remainingCap = 25% × exploitStrength − 已用调整`。先按统计触发，再按总上限封顶；不得先加满单参数上限再套总上限。
+- **`adjustmentPermille` 单位**：相对基线的千分比偏移，+100 表示该参数权重增加 10% 基线。范围型参数（`threeBetRange` / `openRange`）按组合权重降序（加压）或升序（放松）取前 `ceil(|range| × |adjustmentPermille| / 1000)` 个组合，每个组合权重乘以 `(1000 + adjustmentPermille) / 1000`，截断到 0..1000；不得对整张矩阵乘同一比例后宣称已调整。
 - 调整跨过一次步长阈值时，生成一条**剥削提示**（公开信息，来自公开动作统计，合法）：模板按人格命名，如「{ displayName }注意到你很少弃牌」。文案表固定为 `adaptation-v1` 的一部分；同一调整只提示一次。
 - **适应状态是公共动作事件的确定性投影**：`AdaptationState = Reduce(公共动作事件 × persona × adaptation-v1)`。缓存存 `poker_data` 独立表（可随时丢弃重建），**不进玩法快照、不进事件流**；`opponentReplaced` 后旧对手投影归档、新对手从零开始。
 - 不得依据极少数样本调整（护栏即验收条件）；不得把 hero 未公开信息纳入输入。
@@ -268,6 +271,7 @@ decisionSeed = sha256(tableId | handId | decisionId | personaId | personaRevisio
 - 同一决策点重放必得同一动作与同一表演节奏；适应状态变化则种子变化，属预期。
 - golden 必须固定 `personaRevision` 与 `ai-policy-v1`；版本变化导致种子变化，属预期。
 - 测试：同种子重放 1000 个决策点逐位一致；`adaptationStateHash` 变化必须导致流不同。
+- `adaptationStateHash` 与 `adaptation-v1` 版本必须记录在 `aiComputationRecorded`（system）；否则事件流无法证明重放时使用的是哪个适应状态。确定性保证限定为「相同事件前缀 + 相同投影版本 + 相同 `adaptationStateHash`」。
 
 ## 8. 下注节奏马脚（W8）
 
@@ -298,7 +302,8 @@ class PaceBand { final int minMs; final int modeMs; final int spreadMs; }
 - `performedPaceMs` 由 `decisionSeed` 派生流从分布抽样：以 `reliabilityPermille` 概率按真实 `actionClass` 的节奏带抽样，否则按全带混合抽样；`inverted` 时按**相反**类别带抽样。
 - 参考节奏带（mode）：strongValue 900ms / marginal 1800ms / bluff 2600ms（含 `bluffPauseMs` 侧重）/ fold 1200ms；`spreadMs` ±40%。各街在此基础上 ±20% 调整。数值随模拟校准可调，机制不得变。
 - **可信度是人格参数**（§5.1 未列全，v1 取值）：老张 900、小王 300、阿飞 500、陈姐 800（inverted）、李工 100（刻意无信息，带内方差压缩到 ±15%）、实习生 600。
-- 教学开关「马脚提示」高亮规则：本次 `performedPaceMs` 偏离该人格该街历史中位数 ≥ 800ms 时标记「可疑节奏」。**只报偏差，不得报类别或牌力**；玩家读对读错取决于该人格可信度——这是「马脚有真有假」的实现。
+- 教学开关「马脚提示」高亮规则：本次 `performedPaceMs` 偏离该人格该街**历史中位数** ≥ 800ms 时标记「可疑节奏」；中位数窗口固定为该 `opponentId` 最近 200 手同街 `performedPaceMs`，不足 30 手不启用高亮。`bluffPauseMs` 默认 600ms。**只报偏差，不得报类别或牌力**；玩家读对读错取决于该人格可信度——这是「马脚有真有假」的实现。
+- `bandByStreet` 与「各街 ±20%」是**基础带调整**，叠加顺序固定为：先按 `bandByStreet` 取基础带，再乘 0.8/1.2 的街调整系数；不得二选一。
 - 回放确定性：节奏由决策种子决定，同一事件流回放得到同一节奏表现；后台恢复不补跑、不重抽样（恢复后直接呈现稳定状态，见 [事件 Schema](event-schema.md#8-冷启动恢复协议) §8）。
 
 ## 9. 验证方法（对应 AGENTS.md §8「AI」项）
@@ -323,7 +328,7 @@ class PaceBand { final int minMs; final int modeMs; final int spreadMs; }
 ### 9.4 性能（isolate 内计时）
 
 - 9 人桌、4k 次采样（equity 口径见 [PLAN.md](../PLAN.md) §2.5）：单决策计算 p95 ≤ 150ms。
-- 6 人桌 p95 ≤ 100ms。超预算必须先降采样精度（声明降级顺序），不得阻塞 UI isolate。
+- 6 人桌 p95 ≤ 100ms。超预算按 `river → turn → flop` 逐档把 T 乘以 0.5，最低到基准 25%；仍超则返回 `unavailable(computationBudgetExceeded)`，不得阻塞 UI isolate。
 - 相同硬件两次运行决策耗时差异不作为正确性断言（真实计时），但 `performedPaceMs` 必须逐位可重放。
 
 ### 9.5 最低夹具

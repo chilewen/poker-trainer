@@ -31,6 +31,7 @@
 
 - 笔记是用户内容，**不进玩法事件流**：drift 独立表 `opponent_notes(opponent_id PK, content, updated_at_utc)`，按 `opponentId` 关联（[正常模式规则表](normal-mode-rules.md#2-座位身份与筹码) §2：人格相同 ≠ 同一对手）。
 - 宿敌战绩与适应统计 = 公共事件投影按 `opponentId` 分组；`opponentId` 按 `tableId` 生成，同一 `tableId` 内跨 session 保留，`opponentReplaced` 或新桌后新对手从零开始（[AI 策略引擎规格](ai-policy-spec.md#6-对手适应剥削-hero护栏) §6）。
+- v1 取舍：宿敌战绩与适应只在同一 `tableId` 内累计；新桌新 `opponentId`，跨桌记忆从零开始。跨桌持久化列入 v1.1 评估，不在 v1 承诺。
 
 ### D-007 AI 节奏字段进入事件
 
@@ -54,7 +55,7 @@
 
 ### Q-03 AI 思考的「快进」交互（最晚 W4）
 
-[PLAN.md](../PLAN.md) §4.7 规定长动画可跳过，但未定义 AI 思考节奏（1–3s 表演等待）是否允许玩家点按加速。推荐：允许点按把剩余 `performedPaceMs` 压缩到 ≤300ms，节奏事件照常记录（跳过属于展示层，不改事件）。
+[PLAN.md](../PLAN.md) §4.7 规定长动画可跳过，但未定义 AI 思考节奏（1–3s 表演等待）是否允许玩家点按加速。推荐：允许点按把剩余 `performedPaceMs` 压缩到 ≤300ms，节奏事件照常记录（跳过属于展示层，不改事件）。快进只改变展示等待；事件仍记录原始 `performedPaceMs`，如需复盘实际呈现时长，另记 `displayedPaceMs`（owner/诊断），不得改写 `performedPaceMs`。
 
 ### Q-04 生涯模式入口与盲注档位限制细则（v1.1，不阻塞 MVP）
 

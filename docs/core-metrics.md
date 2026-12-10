@@ -72,7 +72,7 @@ handNetBB = handNetChips / bigBlind
 |---|---|---|---|
 | BB/100 | `N >= 100` 完成手牌 | 趋势描述需 `N >= 500` 且至少 10 个 sessions；不作为独立漏洞证据 | 满足趋势条件时做 session cluster bootstrap |
 | VPIP / PFR | `N >= 30` 有效翻前手牌 | 画像标签需 `N >= 200`；每个位置切片分别满足 | 展示衍生值时给 Wilson 95% 区间 |
-| All-in EV | 至少 20 个 eligible all-in hands | 趋势描述需至少 100 个且估算覆盖率 >= 80%；不进入漏洞排行 | v1 不给总体置信区间，显示样本量与覆盖限制 |
+| All-in EV | `availableAllInHands >= 20` 且 `allInCoverage >= 80%` | 趋势描述需 `availableAllInHands >= 100` 且覆盖率 >= 80%；不进入漏洞排行 | v1 不给总体置信区间，显示样本量与覆盖限制 |
 | 决策损失 | 至少 30 个成功估算决策 | 漏洞排行需至少 200 个且估算覆盖率 >= 80%，并满足对应切片条件 | v1 不给 CI；必须展示模型假设，统计 CI 不能覆盖模型误差 |
 
 原始手数、原始盈亏和分子/分母在任何样本量下都可展示。数值展示保留 1 位小数，内部计算不得先四舍五入。实际筹码始终为整数；equity、期望净值、候选 EV 和决策损失按 [事件 Schema](event-schema.md#23-数值编码) 使用最简有理数或带版本的定点表示，不得在持久化前整数化或二进制浮点化。
@@ -201,9 +201,10 @@ allInLuckDeltaChips = actualNetChips - expectedNetChips
 展示指标：
 
 - 单手 `allInExpectedNetBB = expectedNetChips / bigBlind`，单手 `allInLuckDeltaBB = allInLuckDeltaChips / bigBlind`；
-- 切片 `allInExpectedNetTotalBB = sum(expectedNetChips_i / bigBlind_i)` 与 `allInLuckDeltaTotalBB = sum(allInLuckDeltaChips_i / bigBlind_i)`，只覆盖 eligible hands；
-- `allInCoverage = availableAllInHands / calledAllInHands`。`availableAllInHands` 指 `allInEvaluated(status = available)` 的手牌；`calledAllInHands` 指 hero 全下且至少一名对手跟注的全部已识别手牌，不含无人跟注直接收池；分母仍包含翻前未启用、底牌缺失等不可用样本，同时列出各原因计数。
-- 结构适用范围另设 `structuralEligibilityRatio = eligibleAllInHands / calledAllInHands`，只用于披露「有多少手结构上符合」，不得替代 `allInCoverage` 作为展示条件。
+- 切片 `allInExpectedNetTotalBB = sum(expectedNetChips_i / bigBlind_i)` 与 `allInLuckDeltaTotalBB = sum(allInLuckDeltaChips_i / bigBlind_i)`，只覆盖 available hands；
+- `eligibleAllInHands`：满足 §5.1 条件 1–4 的手牌（结构上符合）；`availableAllInHands`：`allInEvaluated(status = available)` 的手牌（成功评估）；`calledAllInHands`：hero 全下且至少一名对手跟注的全部已识别手牌，不含无人跟注直接收池。
+- `allInCoverage = availableAllInHands / calledAllInHands`；`structuralEligibilityRatio = eligibleAllInHands / calledAllInHands`。结构不符的手也必须写 `allInEvaluated(status = structurallyIneligible, reason)`，否则 `structuralEligibilityRatio` 无数据源。
+- `allInCoverage` 是展示与趋势门槛的主口径；`structuralEligibilityRatio` 只用于披露「有多少手结构上符合」，不得替代 `allInCoverage` 作为展示条件。
 
 不得把非 eligible 手牌的实际盈亏静默混入 `allInExpectedNetTotalBB`，也不得把该子集称为全样本调整盈亏或宣称 All-in EV 已剔除全部运气。若未来提供全样本 `AdjustedNetBB`，必须单独定义非 eligible 手牌和 missing 的处理规则。
 
@@ -236,7 +237,7 @@ estimatedDecisionLossBB_i =
 - `EV` 为**净筹码**（fold = 0，从决策点起算）；`evChips` 与 `lossBB` 分开字段，`lossBB` 由未舍入 EV 计算。EV 与 `bigBlindAmount` 使用相同筹码单位；计算保留内部精度，展示才保留 1 位小数。
 - 写入事件时使用**最简有理数**（如 `{numerator: "39", denominator: "10"}`），不得用固定分母 100 的未约分形式；定点展示另设 `displayScale` 与舍入声明，不能与精确有理数混称。
 - 最优候选损失为 0，不使用含义不明的「次优备选」。
-- 候选 EV、范围、策略和动作集合由 `poker_ai` 的显式 `policyVersion / rangeVersion / modelVersion` 提供。没有可靠评估时记 `unavailable`，不能默认为 0。
+- 候选 EV、范围、策略和动作集合由 `poker_ai` 的显式 `modelVersion / rangeVersion / rangePolicyVersion / policyVersion / candidatePolicyVersion` 提供。没有可靠评估时记 `unavailable`，不能默认为 0。
 
 本文件只定义指标和聚合，**不把上述公式冒充反事实 solver**。EV 引擎必须另行提供可测试的范围与后续策略实现，并满足逐街独立、无未来底牌/牌堆泄露的约束。
 
@@ -248,14 +249,16 @@ decisionLossMeanBB = decisionLossTotalBB / estimatedDecisionCount
 estimateCoverage = estimatedDecisionCount / eligibleDecisionCount
 ```
 
-- `eligibleDecisionCount`：在评估策略**事先声明的适用范围**内、至少有两个不同合法选择的全部 hero 决策点数。模型不支持、范围缺失、数据缺失或计算失败仍计入分母，不能失败后改标为不适用；未生成评估事件的适用决策也要从动作日志补齐分母。
+- `eligibleDecisionCount`：在评估策略**事先声明的适用范围**内、至少有两个不同合法选择的全部 hero 决策点数。**范围内**的模型不支持、范围缺失、数据缺失或计算失败仍计入分母，不能失败后改标为不适用；**范围外**（翻前、多人、未定义动作序列）计入 `outOfScopeDecisionCount`，不计入分母。未生成评估事件的范围内决策也要从动作日志补齐分母。
 - 评估范围由 `policyVersion` 固定，范围外决策单独记录 `outOfScopeDecisionCount` 并披露，不能与不可用决策混为一类。
 - `decisionLossTotalBB` 在覆盖率不足 100% 时只是**已估算部分合计**，界面必须标为 `observedEstimatedDecisionLossBB` 并同时展示覆盖率，不得称为全样本总损失。
 - 分街聚合只对该街决策求和，不声称跨街联合最优。
-- 不同 `policyVersion / rangeVersion / modelVersion` 默认分组；跨版本汇总必须重算旧决策或明确标为混合版本，不得静默平均。
-- 漏洞排行按 `decisionLossMeanBB` 排序；**v1 不给 CI**。若未来提供区间，必须定义按 hand/session 聚簇的区间算法与确定性种子，并明确其不覆盖模型误差。`decisionLossTotalBB` 只作描述；排序前必须满足 §1.4 的决策数、覆盖率和对应切片机会条件。每个切片至少 30 个成功估算决策才参与排行，否则显示 `insufficient_sample`。VPIP/PFR 只能作为证据，不因偏离某个参考值就直接折算成 EV 损失。
+- 不同 `modelVersion / rangeVersion / rangePolicyVersion / policyVersion / candidatePolicyVersion` 默认分组；跨版本汇总必须重算旧决策或明确标为混合版本，不得静默平均。
+- 漏洞排行按 `decisionLossMeanBB` 排序；**v1 不给 CI**。若未来提供区间，必须定义按 hand/session 聚簇的区间算法与确定性种子，并明确其不覆盖模型误差。`decisionLossTotalBB` 只作描述；排序前必须满足 §1.4 的决策数、覆盖率和对应切片机会条件。**全局至少 200 个成功估算决策，且每个切片至少 30 个**，才参与排行；否则显示 `insufficient_sample`。VPIP/PFR 只能作为证据，不因偏离某个参考值就直接折算成 EV 损失。
 
 ### 6.3 手工夹具
+
+> 本夹具为**公式夹具**：直接注入候选净 EV，不经过 `candidate-policy-v1` 生成器；生产路径的六元候选集与生成规则见 [决策 EV 估算规格](decision-ev-spec.md) §2 / §10.3。
 
 BB = 100，某决策的候选净 EV 为：fold = 0、call = 80、minRaise = 60：
 

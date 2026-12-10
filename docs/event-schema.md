@@ -87,7 +87,7 @@ JSON 字段使用 camelCase，事件类型使用 lowerCamelCase。通用结构�
 ```
 
 有理数分子/分母使用 int64 十进制字符串，分母必须为正，写入前约分到最简；计算溢出时返回 `unavailable`，不得静默舍入。模型若采用定点近似，必须在 `policyVersion` 中声明 scale 和舍入方式，不能与精确枚举混称。
-- `seq`、人数、次数、毫秒在 Dart 内部使用 int64；JSON 传输时，`seq` 等可能超过 2^53 的字段使用十进制字符串，其余计数使用 JSON 整数。所有实际筹码乘加在写入前检查溢出和筹码守恒；有理数只用于评估和统计，不直接改变 stack。
+- `seq`、人数、次数、毫秒在 Dart 内部使用 int64；v1 的 `seq` / `nextSeq` 使用 JSON 整数，仅当超过 2^53 时才降级为十进制字符串；其余计数使用 JSON 整数。所有实际筹码乘加在写入前检查溢出和筹码守恒；有理数只用于评估和统计，不直接改变 stack。
 
 ## 3. 正常模式事件目录
 
@@ -134,7 +134,7 @@ JSON 字段使用 camelCase，事件类型使用 lowerCamelCase。通用结构�
   "playerId": "ai_...",
   "blind": "big",
   "amountAdded": "100",
-  "stackAfter": "900",
+  "stackAfter": "9900",
   "betLevelAfter": "100",
   "isAllIn": false
 }
@@ -167,7 +167,7 @@ JSON 字段使用 camelCase，事件类型使用 lowerCamelCase。通用结构�
 - `action` 为 `fold / check / call / bet / raise`，全下用 `isAllIn = true` 补充，不能另造会丢失跟注/加注语义的 action。
 - `amountAdded` 是本次实际从 stack 移出的筹码；短全下也必须准确记录。
 - `betLevelAfter`、`lastFullRaiseSizeAfter` 和 `isFullRaise` 用于审计，回放时仍须按 `normal-rules-v1` 重新计算并校验。
-- `decisionDurationActiveMs` 只统计该玩家前台可行动时间；AI 计算时间与人格刻意节奏分开记录，不能混成玩家思考时间。
+- `decisionDurationActiveMs` 只统计该玩家前台可行动时间；AI 计算时间与人格刻意节奏分开记录，不能混成玩家思考时间。**AI 事件不携带 `decisionDurationActiveMs`**（AI 没有前台可行动时间）；AI 的节奏由 `performedPaceMs` 表达，计算耗时由 `aiComputationRecorded.computeDurationMs` 表达。
 
 AI 产生的 `actionApplied` 额外携带 `performedPaceMs`（人格表演节奏，即玩家看到的下注速度，`public`，玩法信息）；`computeDurationMs`（isolate 真实计算耗时）记录在独立的 `system` 事件 `aiComputationRecorded` 中，不进入 public `actionApplied`。hero 动作不携带 `performedPaceMs`；下注节奏回放以 `performedPaceMs` 为准，不以事件间 `occurredAtUtc` 差值推导。
 
@@ -187,13 +187,13 @@ AI 产生的 `actionApplied` 额外携带 `performedPaceMs`（人格表演节奏
 | 类型 | 关键 payload | 可见性 |
 |---|---|---|
 | `assistanceChanged` | `assistanceMode`、启用项、变更原因 | owner |
-| `realtimeEquityShown` | `decisionId`、equity 有理数、范围/模型版本、展示位置；事件自身序号即实际展示时点 | owner |
-| `realtimeDecisionEvShown` | `decisionId`、候选 EV 有理数、范围/模型/策略版本、展示位置；事件自身序号即实际展示时点 | owner |
+| `realtimeEquityShown` | `decisionId`、equity 有理数、范围/模型版本、`method`、`iterationCount`、`rngConfigHash`、展示位置；事件自身序号即实际展示时点 | owner |
+| `realtimeDecisionEvShown` | `decisionId`、候选 EV 有理数、范围/模型/策略版本、`method`、`iterationCount`、`rngConfigHash`、展示位置；事件自身序号即实际展示时点 | owner |
 | `hintShown` | `hintType`、假设摘要；不得含真实对手底牌 | owner |
 | `actionReverted` | `targetActionEventId`、恢复后状态哈希、补偿金额和随机游标 | public |
-| `aiComputationRecorded` | `decisionId`、`computeDurationMs`、`producerVersion`；仅诊断，不参与玩法 | system |
-| `decisionEvaluated` | `decisionId`、`decisionSeq`、`status`、`modelVersion`、`rangePolicyVersion`、`rangeVersion`、`policyVersion`、`candidatePolicyVersion`、`method`、`iterationCount`、`opponentModels[{seat, opponentId, personaId, personaRevision, rangeHash}]`、`rngConfigHash`、`evChips`、`lossBB`、所选动作、损失或不可用原因 | owner |
-| `allInEvaluated` | `asOfEventSeq`、`method = exactEnumeration`、`evaluatorVersion`、逐池权益、期望/实际/差值、状态与不可用原因 | system |
+| `aiComputationRecorded` | `decisionId`、`computeDurationMs`、`adaptationStateHash`、`adaptationVersion`、`decisionSeed`、`producerVersion`；仅诊断，不参与玩法 | system |
+| `decisionEvaluated` | `decisionId`、`decisionSeq`、`status`、`modelVersion`、`rangePolicyVersion`、`rangeVersion`、`policyVersion`、`candidatePolicyVersion`、`method`、`iterationCount`、`opponentModels[{seat, opponentId, personaId, personaRevision, rangeHash}]`、`rngConfigHash`、`candidateEvs[{candidateId, evChips}]`、`evChips`、`bestEvChips`、`lossBB`、`chosenActionEventId`、`assumptionsHash`、不可用原因 | owner |
+| `allInEvaluated` | `asOfEventSeq`、`method = exactEnumeration`、`evaluatorVersion`、逐池权益、期望/实际/差值、`status = available / unavailable / structurallyIneligible`、`reason`（不可用或结构不符时必填） | system |
 
 `realtimeEquityShown` 与 `realtimeDecisionEvShown` 记录**实际展示**，不是只计算未显示；两者可携带或引用对应评估，但必须发生在玩家动作之前。同一决策、同一评估版本只记录首次展示，动画帧和重复重建不得重复写事件；这里「实质变化」指 equity 变化超过 0.1 个百分点、候选动作集合变化、模型/范围版本变化或展示位置变化之一。`decisionEvaluated` 仍在动作确定后记录 `chosenActionEventId`，并可引用此前的展示事件。reducer 一旦读到任一实时展示、`hintShown` 或 `actionReverted`，就必须把该手永久标记为辅助训练并失去正式资格；不得由 UI 在结算时补写资格掩盖此前展示。
 
@@ -287,7 +287,16 @@ UI、AI 和恢复服务提交命令，不直接写事件：
 
 `tableStatus` 取值为 `active / paused / awaitingHeroRebuy / recovering / closed`。`tableState` 保存领域状态；`assistanceState` 只保存 `{assistanceMode, hintCount, undoCount, eligibleForOfficialStats}`，不得与领域状态混写。
 
-`rngState` 至少包含 `shuffleAlgorithmVersion`、`seed`、`deckFingerprint`、`drawIndex`。`seed` 为 64 位无符号整数的十进制字符串；`deckFingerprint = sha256(按 drawIndex 顺序用逗号分隔的牌面编码)`；`shuffleAlgorithmVersion` 当前为 `fisher-yates-v1`。`fisher-yates-v1` 必须固定：初始 52 牌顺序（如 `2s,2h,...,Ac` 的固定顺序）、PRNG（splitmix64）、无偏整数抽样（拒绝采样）、洗牌循环方向（从 n-1 到 1）、随机下标映射；`deckFingerprint` 只用于校验，不能替代算法定义。它只能出现在 system 快照边界，不得序列化进 `AiDecisionView` 或实时 hero 状态。
+`rngState` 至少包含 `shuffleAlgorithmVersion`、`seed`、`deckFingerprint`、`drawIndex`。`seed` 为 64 位无符号整数的十进制字符串；`shuffleAlgorithmVersion` 当前为 `fisher-yates-v1`。`fisher-yates-v1` 的定义固定为：
+
+- **初始牌堆**：按 `(rank - 2) * 4 + suit` 升序排列，`rank` 2..14、`suit` 顺序 `s,h,d,c`，得到 `2s,2h,2d,2c,3s,...,Ac` 的 52 张数组。
+- **PRNG**：`splitmix64`；`u = (next64() >> 11) × 2^-53`；`seed` 按大端解释。
+- **无偏抽样**：`j = i − floor(u × (i + 1))`；若 `next64() ≥ 2^64 − (2^64 mod (i + 1))` 则重抽，直到落在可接受区间。
+- **洗牌循环**：`for i = 51 down to 1 { j = ...; swap(deck[i], deck[j]); }`。
+- **抽牌**：从 `deck[0]` 开始按 `drawIndex` 升序取牌，取出的牌不再放回。
+- **指纹**：`deckFingerprint = sha256(按 drawIndex 顺序、每张牌两位十六进制编码、逗号分隔)`；只用于校验，不能替代上述算法定义。
+
+它只能出现在 system 快照边界，不得序列化进 `AiDecisionView` 或实时 hero 状态。
 
 `stateHash` 的输入是**排除 `stateHash` 与 `snapshot_hash` 字段后**的规范化快照 JSON，即 `sha256(JCS({snapshotVersion, tableId, sessionId, handId, nextSeq, nextHandNumber, tableStatus, gameMode, modeVersion, rulesVersion, modeConfig, tableState, rngState, assistanceState}))`（`JCS` 指 RFC 8785 JSON Canonicalization Scheme）；`active_tables.snapshot_hash` 必须等于 `snapshots.state_hash`。规范化要求对象键排序、集合语义明确、金额字符串统一、无浮点。哈希用于校验，不替代完整状态。
 

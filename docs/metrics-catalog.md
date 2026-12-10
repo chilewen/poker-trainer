@@ -46,7 +46,7 @@ VPIP / PFR 已登记（[core-metrics.md](core-metrics.md#3-vpip)）。补充：
 
 | id | 分子（每手 ≤1） | 机会分母 | 展示 / 强结论 | 边界 |
 |---|---|---|---|---|
-| `threeBetPct` | hero 翻前加注（含短全下加注） | 翻前面对开放加注且轮到 hero | 30 / 200 | 无此局面 → `not_applicable` |
+| `threeBetPct` | hero **面对开放加注时再 3-Bet**（含短全下 3-Bet；open raise 不计入） | 翻前面对开放加注且轮到 hero | 30 / 200 | 无此局面 → `not_applicable` |
 | `coldCallPct` | hero 跟注且未加注（含 SB 补齐面对加注、短全下跟注） | 同 `threeBetPct` 分母 | 30 / 200 | SB 未面对加注的补齐**不算**冷跟注（属 VPIP 口径） |
 | `limpPct` | hero 以 call 补齐 BB 入池（open-limp） | hero 成为翻前第一个自愿入池者 | 30 / 200 | overlimp v1 不单独登记（扩展位 `overlimpPct`） |
 | `stealPct` | hero 加注 | hero 在 CO/BTN/SB 且此前全部玩家已弃牌 | 30 / 200 | 必须支持按精确位置切片 |
@@ -119,11 +119,11 @@ VPIP / PFR 已登记（[core-metrics.md](core-metrics.md#3-vpip)）。补充：
 
 | 手 | hero 位置与局面 | 期望 |
 |---|---|---|
-| A | BTN，此前全弃，open raise 到 6 | steal 1/1；limp 0/1 |
-| B | SB，此前全弃，limp 补齐 | steal 0/1；limp 1/1 |
-| C | CO，面对 BTN open 3BB，冷跟注 | threeBet 0/1；coldCall 1/1 |
-| D | BB，面对 SB（steal）open，3-Bet 到 9 | threeBet 1/1；foldToSteal 0/1 |
-| E | BB，面对 CO open（中途有人跟注），弃牌 | threeBet 0/1；coldCall 0/1；foldToSteal 无机会 → 该手不计 |
+| A | BTN，此前全弃，open raise 到 3BB（300） | steal 1/1；limp 0/1 |
+| B | SB，此前全弃，limp 补齐到 1BB（100） | steal 0/1；limp 1/1 |
+| C | CO，面对 BTN open 3BB（300），冷跟注 | threeBet 0/1；coldCall 1/1 |
+| D | BB，面对 SB（steal）open 3BB（300），3-Bet 到 9BB（900） | threeBet 1/1；foldToSteal 0/1 |
+| E | BB，面对 CO open 3BB（300，中途有人跟注），弃牌 | threeBet 0/1；coldCall 0/1；foldToSteal 无机会 → 该手不计 |
 
 断言：`threeBet + coldCall + fold(面对开放加注) = threeBetPct 分母`（A–E 中为 C/D/E 三手）；`foldToThreeBetPct` 全夹具无机会 → 返回 `not_applicable` 而非 0。
 

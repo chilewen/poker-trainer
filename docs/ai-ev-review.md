@@ -1,5 +1,6 @@
 # AI 决策 EV 策略评审问题清单
 
+> 行号锚（`#L...`）为评审时行号，修复后已漂移；请按 § 章节阅读。
 > 评审日期：2026-12-10
 > 评审基线：`73b9ce7`（此前策略内容位于 `05a1922`，最新提交仅调整 `opponentId` 说明，不影响本报告）
 > 文档性质：**独立评审记录，不是实施规范，也不替代被评审文件**。问题关闭前应更新对应实施文档并补充测试。
@@ -242,30 +243,30 @@ SE = 625.22 / sqrt(10000) = 6.2522 筹码 = 0.062522BB
 - [ ] 动作过滤覆盖完整公开动作序列，适应状态支持逐项机会、衰减和冷却。
 - [ ] 所有修复均有对应失败回归测试，而不是只修改文案。
 
-## 7. 修复状态（2026-12-10）
+## 7. 修复状态（2026-12-10，第二轮复核后）
 
-> 本节记录评审后的处理结果；实施以各文档当前版本为准。
+> 本节记录评审后的处理结果；实施以各文档当前版本为准。第二轮复核已把下列项再次修复，状态如下。
 
 | 编号 | 状态 | 修复位置 |
 |---|---|---|
 | P0-01 | 已修复 | decision-ev-spec §4.1 当前街收官模型 |
-| P0-02 | 已修复 | decision-ev-spec §10.1 改为独立响应模型（400 / 790 / 0，损失 3.9BB） |
+| P0-02 | 已修复 | decision-ev-spec §10.1 改用老张 550‰：400 / 685 / 0，损失 2.85BB |
 | P0-03 | 已修复 | decision-ev-spec §4 只对有行动权对手抽响应 |
-| P0-04 | 已修复 | decision-ev-spec §2.1 raise-to / maxTo / 取整公式 |
-| P0-05 | 已修复 | decision-ev-spec §6.1 整组联合采样 + 重抽上限 |
-| P0-06 | 已修复 | decision-ev-spec §6.2 leafCount + methodOverride |
-| P0-07 | 已修复 | ai-policy-spec §5.3 / decision-ev-spec §4 范围收窄 |
-| P0-08 | 已修复 | decision-ev-spec §6.1/§6.4 净基准 + 最简有理数；core-metrics §6.1 |
-| P0-09 | 已修复 | decision-ev-spec §6.3/§8.2；event-schema §3.5 |
-| P0-10 | 已修复 | core-metrics §5.2 信息集 + 覆盖率 |
-| P1-01 | 不成立 | 当前 normal-mode-rules §6.2 已允许 `toCall == 0` 时 fold |
+| P0-04 | 已修复 | decision-ev-spec §2.1 raise-to / maxTo / 取整；§10.3 补 1250 与短筹码夹具 |
+| P0-05 | 已修复 | decision-ev-spec §6.1 整组联合采样（含已全下）+ 重抽上限 |
+| P0-06 | 已修复 | decision-ev-spec §6.2 leafCount + methodOverride + 精确枚举预算 |
+| P0-07 | 已修复 | ai-policy-spec §5.3 / decision-ev-spec §7.2 归入 outOfScope |
+| P0-08 | 已修复 | decision-ev-spec §6.1/§6.4 净基准 + evChips/bestEvChips/candidateEvs |
+| P0-09 | 已修复 | decision-ev-spec §6.3/§8.2；event-schema §3.5；ai-policy-spec §7.2 |
+| P0-10 | 已修复 | core-metrics §5.2 信息集 + eligible/available/structural |
+| P1-01 | 不成立 | normal-mode-rules §6.2 自 `31dcaca` 起已允许 `toCall == 0` 时 fold，非本轮修复 |
 | P1-02 | 已修复 | decision-ev-spec §9 期望底池份额 |
-| P1-03 | 已修复 | decision-ev-spec §10.2 使用 `3 × SE` |
-| P1-04 | 已修复 | ai-policy-spec §4.3 范围收窄 |
+| P1-03 | 已修复 | decision-ev-spec §10.2 使用理论 `3 × SE`；§6.3 补 PRNG 测试向量 |
+| P1-04 | 已修复 | ai-policy-spec §4.3 组合级选择规则 |
 | P1-05 | 已修复 | 统一为 `candidatePolicyVersion` |
 | P1-06 | 已修复 | core-metrics §6.2 v1 不给 CI |
-| P1-07 | 已修复 | ai-policy-spec §6.2 `StatState` + `995389 / 1_000_000` |
-| P1-08 | 已修复 | event-schema §6 `fisher-yates-v1` 定义 |
+| P1-07 | 已修复 | ai-policy-spec §6.2 `StatState` + 调整量裁剪 + 范围型调整规则 |
+| P1-08 | 已修复 | event-schema §6 `fisher-yates-v1` 定义表 |
 | P1-09 | 已修复 | decision-ev-spec §5 偏差方向不绝对化 |
 
 ---
