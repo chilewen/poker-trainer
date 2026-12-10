@@ -5,7 +5,7 @@
 > 技术：**Flutter + Dart 3，iOS + Android 双端，各自符合系统规范。**
 > 规模：MVP 11 周（W0 准备 + W1～W10 开发）。
 >
-> 实施规格：[正常模式规则表](docs/normal-mode-rules.md) · [事件 Schema 与恢复协议](docs/event-schema.md) · [核心指标定义](docs/core-metrics.md)
+> 实施规格：[正常模式规则表](docs/normal-mode-rules.md) · [事件 Schema 与恢复协议](docs/event-schema.md) · [核心指标定义](docs/core-metrics.md) · [指标目录](docs/metrics-catalog.md) · [AI 策略引擎与人格规格](docs/ai-policy-spec.md) · [决策 EV 估算规格](docs/decision-ev-spec.md) · [决策记录](docs/decisions.md)
 
 ---
 
@@ -128,7 +128,7 @@ All-in EV 与原始盈亏分开命名和展示。v1 仅对 hero 已全下、所�
 ### 工程实现
 **统计 = 事件流上的投影**。`StatReducer` 纯函数，从事件流增量聚合。加指标 = 加一个 reducer，不碰引擎、不碰 UI。
 
-所有指标必须先进入版本化指标目录，至少声明：`id`、`numerator`、`opportunityDenominator`、`applicableWhen`、`minOpportunities`、`confidenceIntervalMethod`、`eligibleForLeakRanking`。不适用与有效观测的 0 分开返回；样本不足保留原始值和原因，漏洞排行只读取符合资格的指标。首批 BB/100、VPIP、PFR、All-in EV、决策损失的公式、护栏和夹具见 [核心指标定义](docs/core-metrics.md)。
+所有指标必须先进入版本化指标目录，至少声明：`id`、`numerator`、`opportunityDenominator`、`applicableWhen`、`minOpportunities`、`confidenceIntervalMethod`、`eligibleForLeakRanking`。不适用与有效观测的 0 分开返回；样本不足保留原始值和原因，漏洞排行只读取符合资格的指标。首批 BB/100、VPIP、PFR、All-in EV、决策损失的公式、护栏和夹具见 [核心指标定义](docs/core-metrics.md)；其余 L0～L2 指标与 L1 参考区间登记于 [指标目录](docs/metrics-catalog.md)。
 
 > 本文中的 `N/A` 是界面占位文案；指标返回状态必须按 [核心指标定义 §1.3](docs/core-metrics.md#13-指标结果状态) 区分 `not_applicable`（无适用机会）、`insufficient_sample`（有机会但样本不足）和 `unavailable`（能力未启用或数据缺失）。能力未启用（例如翻前 All-in EV）不得写成 `not_applicable`，也不得用 0 代替。
 
@@ -529,13 +529,13 @@ List<SeatLayout> layoutSeats({
 |---|---|---|
 | W0 | melos monorepo + 四个包 + 双端 CI | 两个模拟器都能起空壳 |
 | W1 | 评估器 / 状态机 / 边池 / **座位数参数化（2~9）+ 位置角色归一化** | [正常模式规则表](docs/normal-mode-rules.md) 的最低夹具及 `AGENTS.md` §4、§8 覆盖项均有对应 `dart test` 且全绿，含短全下累计重开、筹码守恒、确定性回放、单挑与 2~9 人边池；测试数量不作验收目标 |
-| W2 | 参数化 AI 引擎 + **multiway 调整** | 6 个 MVP 配置打出可区分风格，9 人桌不失控 |
+| W2 | 参数化 AI 引擎 + **multiway 调整** | 6 个 MVP 配置打出可区分风格，9 人桌不失控；参数 schema、护栏与可区分性验证见 [AI 策略引擎规格](docs/ai-policy-spec.md) §5、§6、§9 |
 | W3 | 牌桌自绘 + **座位布局引擎（2~9 人）** + 发牌动画 | 2~9 人布局 golden 全过；在 **iPhone 11 真机**上以 profile 模式采集帧耗时（平均 / 90 分位 / 最差帧），9 人桌与动画叠加场景达到 60fps 目标；Android、小屏与灵动岛布局标记为「未真机验证」，后续补测；W3 开始前记录 iPhone 11 的 OS 版本与构建模式 |
 | W4 | 开局人数/盲注配置 + 活跃牌桌持久化与断点续局 + **PlatformSpec 原语层** + 下注条 + 结算 | iOS/Android 各一套控件，牌桌共用；[事件 Schema](docs/event-schema.md) 的幂等、可见性与故障恢复夹具通过，各街冷启动一致，无重发牌、重复动作/结算或重复统计 |
-| W5 | 人格系统 + 笔记 + 剥削提示 | 能"感觉"到被针对 |
-| W6 | 统计引擎 + L0/L1/L2 | [核心指标定义](docs/core-metrics.md) 夹具通过，指标目录与机会分母生效，可按时间/场次/对手/桌型/统计模式筛选；`N/A`、样本护栏、缓存键和重投影测试通过 |
-| W7 | P1：L3 矩阵 + L4 漏洞榜；P0：Equity + 决策盈亏 | 适用决策点按统一公式给出 EV 估算损失及假设，无法可靠估算时显示 `N/A`；P1 若裁剪不影响 P0 验收 |
-| W8 | 下注节奏马脚 + 三大支柱联调 | 有性格，马脚有真有假 |
+| W5 | 人格系统 + 笔记 + 剥削提示 | 能"感觉"到被针对；适应护栏与剥削提示规则见 [AI 策略引擎规格](docs/ai-policy-spec.md#6-对手适应剥削-hero护栏) §6，笔记存储见 [决策记录](docs/decisions.md) D-006 |
+| W6 | 统计引擎 + L0/L1/L2 | [核心指标定义](docs/core-metrics.md) 夹具通过，[指标目录](docs/metrics-catalog.md) 登记项与机会分母生效，可按时间/场次/对手/桌型/统计模式筛选；`N/A`、样本护栏、缓存键和重投影测试通过 |
+| W7 | P1：L3 矩阵 + L4 漏洞榜；P0：Equity + 决策盈亏 | 适用决策点按统一公式给出 EV 估算损失及假设，无法可靠估算时显示 `N/A`；估算算法、响应模型与夹具见 [决策 EV 估算规格](docs/decision-ev-spec.md)；P1 若裁剪不影响 P0 验收 |
+| W8 | 下注节奏马脚 + 三大支柱联调 | 有性格，马脚有真有假；节奏参数、可信度与高亮规则见 [AI 策略引擎规格](docs/ai-policy-spec.md#8-下注节奏马脚w8) §8 |
 | W9 | **双端 HIG/M3 走查 + 2~9 人布局终检** | 两轮走查通过 |
 | W10 | 双端内测（TestFlight + Play 内测）+ 修 bug | 提审 |
 
