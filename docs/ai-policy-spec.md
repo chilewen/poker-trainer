@@ -128,6 +128,8 @@ class PostflopPolicy {
 
 过滤后的范围记 `actionFiltered`，作为翻后决策与 EV 估算（[decision-ev-spec](decision-ev-spec.md) §3）的对手范围输入。
 
+- **v1 范围**：动作过滤只覆盖 open / 面对 open 跟注 / 3-bet / limp / blind complete；其他公开动作序列（4-bet、3-bet call、limp-call、翻后 check-raise 等）没有完整条件范围，返回 `unavailable(actionFilterNotDefined)`，不得用统一缩放近似。
+
 ### 4.4 `preflop-chart-v1` 基线表
 
 - 6 桶 × 169 格的权重表，作为「平衡基线」，供李工人格与无历史样本时的默认范围使用。
@@ -201,6 +203,7 @@ class PersonaConfig {
 | 实习生 | 350 | 250 | 180 | 80 |
 
 - 该曲线同时是人格**自己**面对下注的防守基线（策略引擎与动作过滤共用同一张表，保证「他用什么防守」与「别人估算他怎么防守」一致）。
+- **v1 范围**：曲线只覆盖「单挑、翻后」；翻前、多人（>2 人）场景没有完整响应模型，EV 估算返回 `unavailable(foldCurveNotDefined)`，不得用单挑曲线外推。
 - EV 引擎消费此曲线时的精确语义见 [decision-ev-spec](decision-ev-spec.md#4-对手响应模型) §4。
 
 ## 6. 对手适应（剥削 hero）护栏
@@ -220,15 +223,16 @@ class PersonaConfig {
 ### 6.2 数值护栏（`adaptation-v1`）
 
 ```dart
+class StatState {
+  final int weightedNumerator;       // 衰减后的加权分子
+  final int opportunityDenominator;  // 衰减后的机会分母
+  final int decayRemainder;          // 定点衰减余数
+  final int lastTriggerHand;         // 上次触发调整的手号
+}
+
 class AdaptationState {
   final String opponentId;
-  final int handsObserved;
-  final int vpipPermille;
-  final int pfrPermille;
-  final int foldTo3betPermille;
-  final int foldToStealPermille;
-  final int cbetFoldPermille;
-  final int lastAdjustmentHand;
+  final Map<String, StatState> stats; // vpip / pfr / foldTo3bet / foldToSteal / cbetFold
   final Map<String, int> adjustmentPermille; // 参数名 → 当前调整量
   String get stateHash; // sha256(canonical(...))
 }
@@ -237,7 +241,7 @@ class AdaptationState {
 | 护栏 | v1 值 |
 |---|---|
 | 最少机会数（每统计独立） | 30 |
-| 样本衰减 | 指数半衰期 150 手：每手权重乘以 `2^(-1/150) ≈ 0.99539`，以 permille 定点实现（每手乘 995‰ 并保留余数） |
+| 样本衰减 | 指数半衰期 150 手：每手权重乘以 `2^(-1/150) ≈ 0.995389`，以定点实现（`995389 / 1_000_000`，保留余数）；不得用 `995‰` 近似 |
 | 单次调整步长 | ≤ 该参数基线的 10% |
 | 单参数累计上限 | ±25% × `exploitStrength` |
 | 该人格全部调整总上限 | ±40% × `exploitStrength`（按参数基线百分比加总封顶） |

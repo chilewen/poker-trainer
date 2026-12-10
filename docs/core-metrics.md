@@ -188,7 +188,8 @@ v1 为可解释和可精确回放，只计算以下 eligible hand：
 
 - `C`：hero 的 `effectiveCommitted`；
 - `R`：hero 的 `uncalledReturned`；
-- 对每个主池/边池 `p`，先完成未跟注退回并确定 `potAmount_p`，再以已公开底牌和公共牌排除已知牌，**精确枚举**剩余公共牌组合；对 hero 不满足 `contribution ≥ level` 的池，`equityHero(p) = 0`，其 `potAmount_p` 不进入求和；
+- **信息集**：All-in EV 是事后 system/postmortem 计算，使用**最终已摊牌玩家的真实底牌** + 全下时点已公开公共牌；不得使用未来公共牌顺序，不得进入实时 AI/UI。实时路径只展示 `unavailable` 或估算，不展示精确枚举结果。
+- 对每个主池/边池 `p`，先完成未跟注退回并确定 `potAmount_p`，再以已摊牌底牌和公共牌排除已知牌，**精确枚举**剩余公共牌组合；对 hero 不满足 `contribution ≥ level` 的池，`equityHero(p) = 0`，其 `potAmount_p` 不进入求和；
 - `equityHero(p)` 为 hero 在该池的平均获胜份额，平局按获胜人数和规则零头的期望份额计算。零头若依赖按钮，枚举时必须按同一规则计算，不能简单把零头平均到所有玩家。
 
 ```text
@@ -201,7 +202,8 @@ allInLuckDeltaChips = actualNetChips - expectedNetChips
 
 - 单手 `allInExpectedNetBB = expectedNetChips / bigBlind`，单手 `allInLuckDeltaBB = allInLuckDeltaChips / bigBlind`；
 - 切片 `allInExpectedNetTotalBB = sum(expectedNetChips_i / bigBlind_i)` 与 `allInLuckDeltaTotalBB = sum(allInLuckDeltaChips_i / bigBlind_i)`，只覆盖 eligible hands；
-- `allInCoverage = eligibleAllInHands / calledAllInHands`。`calledAllInHands` 指 hero 全下且至少一名对手跟注的全部已识别手牌，不含无人跟注直接收池；分母仍包含翻前未启用、底牌缺失等不可用样本，同时列出各原因计数。
+- `allInCoverage = availableAllInHands / calledAllInHands`。`availableAllInHands` 指 `allInEvaluated(status = available)` 的手牌；`calledAllInHands` 指 hero 全下且至少一名对手跟注的全部已识别手牌，不含无人跟注直接收池；分母仍包含翻前未启用、底牌缺失等不可用样本，同时列出各原因计数。
+- 结构适用范围另设 `structuralEligibilityRatio = eligibleAllInHands / calledAllInHands`，只用于披露「有多少手结构上符合」，不得替代 `allInCoverage` 作为展示条件。
 
 不得把非 eligible 手牌的实际盈亏静默混入 `allInExpectedNetTotalBB`，也不得把该子集称为全样本调整盈亏或宣称 All-in EV 已剔除全部运气。若未来提供全样本 `AdjustedNetBB`，必须单独定义非 eligible 手牌和 missing 的处理规则。
 
@@ -230,8 +232,9 @@ estimatedDecisionLossBB_i =
   (max EV(候选动作) - EV(玩家实际所选动作)) / bigBlindAmount
 ```
 
-- 候选集合由 `candidateActionPolicyVersion` 固定，至少包含：`fold`、`call`、`0.5 × pot`、`0.75 × pot`、`1 × pot`、`all-in`；若实际加注不在上述档位，额外加入实际加注额。候选集合先按当前决策点的合法动作过滤，不存在的动作不参与比较；集合必须包含实际动作，且只对该集合比较结论。
-- EV 与 `bigBlindAmount` 使用相同筹码单位；计算保留内部精度，展示才保留 1 位小数。
+- 候选集合由 `candidatePolicyVersion` 固定，至少包含：`fold`、`call`、`0.5 × pot`、`0.75 × pot`、`1 × pot`、`all-in`；若实际加注不在上述档位，额外加入实际加注额。候选集合先按当前决策点的合法动作过滤，不存在的动作不参与比较；集合必须包含实际动作，且只对该集合比较结论。
+- `EV` 为**净筹码**（fold = 0，从决策点起算）；`evChips` 与 `lossBB` 分开字段，`lossBB` 由未舍入 EV 计算。EV 与 `bigBlindAmount` 使用相同筹码单位；计算保留内部精度，展示才保留 1 位小数。
+- 写入事件时使用**最简有理数**（如 `{numerator: "39", denominator: "10"}`），不得用固定分母 100 的未约分形式；定点展示另设 `displayScale` 与舍入声明，不能与精确有理数混称。
 - 最优候选损失为 0，不使用含义不明的「次优备选」。
 - 候选 EV、范围、策略和动作集合由 `poker_ai` 的显式 `policyVersion / rangeVersion / modelVersion` 提供。没有可靠评估时记 `unavailable`，不能默认为 0。
 
@@ -250,7 +253,7 @@ estimateCoverage = estimatedDecisionCount / eligibleDecisionCount
 - `decisionLossTotalBB` 在覆盖率不足 100% 时只是**已估算部分合计**，界面必须标为 `observedEstimatedDecisionLossBB` 并同时展示覆盖率，不得称为全样本总损失。
 - 分街聚合只对该街决策求和，不声称跨街联合最优。
 - 不同 `policyVersion / rangeVersion / modelVersion` 默认分组；跨版本汇总必须重算旧决策或明确标为混合版本，不得静默平均。
-- 漏洞排行按 `decisionLossMeanBB` 排序（并附 95% CI 或 bootstrap 区间），`decisionLossTotalBB` 只作描述；排序前必须满足 §1.4 的决策数、覆盖率和对应切片机会条件。每个切片至少 30 个成功估算决策才参与排行，否则显示 `insufficient_sample`。VPIP/PFR 只能作为证据，不因偏离某个参考值就直接折算成 EV 损失。
+- 漏洞排行按 `decisionLossMeanBB` 排序；**v1 不给 CI**。若未来提供区间，必须定义按 hand/session 聚簇的区间算法与确定性种子，并明确其不覆盖模型误差。`decisionLossTotalBB` 只作描述；排序前必须满足 §1.4 的决策数、覆盖率和对应切片机会条件。每个切片至少 30 个成功估算决策才参与排行，否则显示 `insufficient_sample`。VPIP/PFR 只能作为证据，不因偏离某个参考值就直接折算成 EV 损失。
 
 ### 6.3 手工夹具
 

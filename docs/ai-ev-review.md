@@ -242,6 +242,32 @@ SE = 625.22 / sqrt(10000) = 6.2522 筹码 = 0.062522BB
 - [ ] 动作过滤覆盖完整公开动作序列，适应状态支持逐项机会、衰减和冷却。
 - [ ] 所有修复均有对应失败回归测试，而不是只修改文案。
 
+## 7. 修复状态（2026-12-10）
+
+> 本节记录评审后的处理结果；实施以各文档当前版本为准。
+
+| 编号 | 状态 | 修复位置 |
+|---|---|---|
+| P0-01 | 已修复 | decision-ev-spec §4.1 当前街收官模型 |
+| P0-02 | 已修复 | decision-ev-spec §10.1 改为独立响应模型（400 / 790 / 0，损失 3.9BB） |
+| P0-03 | 已修复 | decision-ev-spec §4 只对有行动权对手抽响应 |
+| P0-04 | 已修复 | decision-ev-spec §2.1 raise-to / maxTo / 取整公式 |
+| P0-05 | 已修复 | decision-ev-spec §6.1 整组联合采样 + 重抽上限 |
+| P0-06 | 已修复 | decision-ev-spec §6.2 leafCount + methodOverride |
+| P0-07 | 已修复 | ai-policy-spec §5.3 / decision-ev-spec §4 范围收窄 |
+| P0-08 | 已修复 | decision-ev-spec §6.1/§6.4 净基准 + 最简有理数；core-metrics §6.1 |
+| P0-09 | 已修复 | decision-ev-spec §6.3/§8.2；event-schema §3.5 |
+| P0-10 | 已修复 | core-metrics §5.2 信息集 + 覆盖率 |
+| P1-01 | 不成立 | 当前 normal-mode-rules §6.2 已允许 `toCall == 0` 时 fold |
+| P1-02 | 已修复 | decision-ev-spec §9 期望底池份额 |
+| P1-03 | 已修复 | decision-ev-spec §10.2 使用 `3 × SE` |
+| P1-04 | 已修复 | ai-policy-spec §4.3 范围收窄 |
+| P1-05 | 已修复 | 统一为 `candidatePolicyVersion` |
+| P1-06 | 已修复 | core-metrics §6.2 v1 不给 CI |
+| P1-07 | 已修复 | ai-policy-spec §6.2 `StatState` + `995389 / 1_000_000` |
+| P1-08 | 已修复 | event-schema §6 `fisher-yates-v1` 定义 |
+| P1-09 | 已修复 | decision-ev-spec §5 偏差方向不绝对化 |
+
 ---
 
 本报告由规格评审与独立数值验算形成。评审期间未修改被评审策略，未运行 Dart/Flutter 实现测试。

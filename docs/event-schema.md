@@ -192,7 +192,7 @@ AI 产生的 `actionApplied` 额外携带 `performedPaceMs`（人格表演节奏
 | `hintShown` | `hintType`、假设摘要；不得含真实对手底牌 | owner |
 | `actionReverted` | `targetActionEventId`、恢复后状态哈希、补偿金额和随机游标 | public |
 | `aiComputationRecorded` | `decisionId`、`computeDurationMs`、`producerVersion`；仅诊断，不参与玩法 | system |
-| `decisionEvaluated` | `decisionId`、`decisionSeq`、`status`、`modelVersion`、`policyVersion`、`rangeVersion`、`candidatePolicyVersion`、候选 EV、所选动作、损失或不可用原因 | owner |
+| `decisionEvaluated` | `decisionId`、`decisionSeq`、`status`、`modelVersion`、`rangePolicyVersion`、`rangeVersion`、`policyVersion`、`candidatePolicyVersion`、`method`、`iterationCount`、`opponentModels[{seat, opponentId, personaId, personaRevision, rangeHash}]`、`rngConfigHash`、`evChips`、`lossBB`、所选动作、损失或不可用原因 | owner |
 | `allInEvaluated` | `asOfEventSeq`、`method = exactEnumeration`、`evaluatorVersion`、逐池权益、期望/实际/差值、状态与不可用原因 | system |
 
 `realtimeEquityShown` 与 `realtimeDecisionEvShown` 记录**实际展示**，不是只计算未显示；两者可携带或引用对应评估，但必须发生在玩家动作之前。同一决策、同一评估版本只记录首次展示，动画帧和重复重建不得重复写事件；这里「实质变化」指 equity 变化超过 0.1 个百分点、候选动作集合变化、模型/范围版本变化或展示位置变化之一。`decisionEvaluated` 仍在动作确定后记录 `chosenActionEventId`，并可引用此前的展示事件。reducer 一旦读到任一实时展示、`hintShown` 或 `actionReverted`，就必须把该手永久标记为辅助训练并失去正式资格；不得由 UI 在结算时补写资格掩盖此前展示。
@@ -287,7 +287,7 @@ UI、AI 和恢复服务提交命令，不直接写事件：
 
 `tableStatus` 取值为 `active / paused / awaitingHeroRebuy / recovering / closed`。`tableState` 保存领域状态；`assistanceState` 只保存 `{assistanceMode, hintCount, undoCount, eligibleForOfficialStats}`，不得与领域状态混写。
 
-`rngState` 至少包含 `shuffleAlgorithmVersion`、`seed`、`deckFingerprint`、`drawIndex`。`seed` 为 64 位无符号整数的十进制字符串；`deckFingerprint = sha256(按 drawIndex 顺序用逗号分隔的牌面编码)`；`shuffleAlgorithmVersion` 当前为 `fisher-yates-v1`。它只能出现在 system 快照边界，不得序列化进 `AiDecisionView` 或实时 hero 状态。
+`rngState` 至少包含 `shuffleAlgorithmVersion`、`seed`、`deckFingerprint`、`drawIndex`。`seed` 为 64 位无符号整数的十进制字符串；`deckFingerprint = sha256(按 drawIndex 顺序用逗号分隔的牌面编码)`；`shuffleAlgorithmVersion` 当前为 `fisher-yates-v1`。`fisher-yates-v1` 必须固定：初始 52 牌顺序（如 `2s,2h,...,Ac` 的固定顺序）、PRNG（splitmix64）、无偏整数抽样（拒绝采样）、洗牌循环方向（从 n-1 到 1）、随机下标映射；`deckFingerprint` 只用于校验，不能替代算法定义。它只能出现在 system 快照边界，不得序列化进 `AiDecisionView` 或实时 hero 状态。
 
 `stateHash` 的输入是**排除 `stateHash` 与 `snapshot_hash` 字段后**的规范化快照 JSON，即 `sha256(JCS({snapshotVersion, tableId, sessionId, handId, nextSeq, nextHandNumber, tableStatus, gameMode, modeVersion, rulesVersion, modeConfig, tableState, rngState, assistanceState}))`（`JCS` 指 RFC 8785 JSON Canonicalization Scheme）；`active_tables.snapshot_hash` 必须等于 `snapshots.state_hash`。规范化要求对象键排序、集合语义明确、金额字符串统一、无浮点。哈希用于校验，不替代完整状态。
 
