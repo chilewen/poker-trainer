@@ -14,7 +14,7 @@
 | `adaptation-v1` | 对手适应的护栏数值与映射（§6） | 数值变更提升版本，适应投影需重建 |
 | `personaRevision` | 每个人格的参数修订号（`r<N>`），用于 `modelVersion` 分组 | 参数值变更时递增；不改变 schema |
 
-人格参数进入 `decisionEvaluated` 的 `modelVersion` 分组口径：`modelVersion = "<personaId>@persona-v1.r<N>"`，`r<N>` 为该人格参数修订号。EV 算法版本与候选集合版本分别记录在 `policyVersion` 与 `candidatePolicyVersion`，不得拼进 `modelVersion`。
+人格参数进入 `decisionEvaluated` 的 `modelVersion` 分组口径：`modelVersion = "<personaId>@persona-v1.r<N>"`，`r<N>` 为该人格参数修订号（从 1 开始，每次参数值变更递增；schema 语义变更不递增修订号，而是提升 `ai-policy-v1`）。EV 算法版本与候选集合版本分别记录在 `policyVersion` 与 `candidatePolicyVersion`，不得拼进 `modelVersion`。
 
 ## 2. 对手范围表示法
 
@@ -69,7 +69,7 @@ enum CharsAction { fold, check, call, bet, raise }
 class AiDecision {
   final CharsAction action;   // 与规则表 §6.2 的 fold/check/call/bet/raise 一致
   final bool isAllIn;         // 全下语义由规则表 §6.2 补充
-  final int amountTo;         // bet/raise 的 to 值；fold/check 为 0（筹码最小单位）
+  final int amountTo;         // bet/raise 的 to 值；call 为跟注额；fold/check 为 0（筹码最小单位）
   final int performedPaceMs;  // 表演节奏（§8），与计算耗时分离
 }
 ```
@@ -258,10 +258,11 @@ class AdaptationState {
 ### 7.2 决策种子派生
 
 ```text
-decisionSeed = sha256(tableId | handId | decisionId | personaId | adaptationStateHash)
+decisionSeed = sha256(tableId | handId | decisionId | personaId | personaRevision | ai-policy-v1 | adaptationStateHash)
 ```
 
 - 同一决策点重放必得同一动作与同一表演节奏；适应状态变化则种子变化，属预期。
+- golden 必须固定 `personaRevision` 与 `ai-policy-v1`；版本变化导致种子变化，属预期。
 - 测试：同种子重放 1000 个决策点逐位一致；`adaptationStateHash` 变化必须导致流不同。
 
 ## 8. 下注节奏马脚（W8）

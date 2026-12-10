@@ -12,7 +12,7 @@
 
 ### D-002 ULID 生成
 
-- `eventId`/`commandId` 所需的 26 位 Crockford Base32 ULID 由 `poker_core` 内置实现（48bit UTC 毫秒 + 80bit 随机），**不引入第三方依赖**；单测覆盖单调性、字符集与解码回读（[事件 Schema](event-schema.md#21-字段约束) §2.1）。
+- `eventId`/`commandId` 所需的 26 位 Crockford Base32 ULID 由 `poker_core` 内置实现（48bit UTC 毫秒 + 80bit 随机），**不引入第三方依赖**；同一毫秒内通过递增随机位保证单调，跨毫秒按时间戳递增。单测覆盖同毫秒多次生成、字符集与解码回读（[事件 Schema](event-schema.md#21-字段约束) §2.1）。
 
 ### D-003 golden 生成平台策略
 

@@ -1,7 +1,7 @@
 # 指标目录（metrics-catalog-v1）
 
 > 状态：[核心指标定义](core-metrics.md)（core-stats-v1）所要求的「版本化指标目录」完整化。首批五个指标（BB/100、VPIP、PFR、All-in EV、决策损失）的公式、护栏与夹具**仍以 core-metrics.md 为准**，本文件不重复定义，只登记其余 L0/L1/L2 指标。
-> 版本策略：`statVersion` 保持单一值 `core-stats-v1`；本目录是其指标集的完整化。**任一指标定义（含参考带）变更必须提升 `statVersion`（core-stats-v2）并全量重投影**，原始玩法事件不变。
+> 版本策略：本目录与 core-metrics 同属 `statVersion = core-stats-v1`；新增指标不单独提升版本，只有已登记指标的定义（含参考带）变更才提升为 `core-stats-v2` 并全量重投影，原始玩法事件不变。
 > 所有指标遵循 [core-metrics.md](core-metrics.md#11-数据范围) §1 的通用口径：只统计 `handStatus = completed`；被撤销目标动作从有效序列移除；辅助/正式由 `StatQuery.statsMode` 切分，不混算；不适用返回 `not_applicable`，有效机会未发生记 0；数值内部不提前舍入。
 
 ## 1. 登记格式与通用规则
@@ -10,7 +10,7 @@
 
 **机会计数口径（本目录统一声明）**：
 
-- 比率指标按「手」计数：**每指标每手最多 1 次机会与 1 次分子**（取该手首个符合定义的机会），与 VPIP 的分母口径一致；不得按决策点重复计数。**街道类指标（如 `checkRaisePct`）例外：按街计数，每街最多 1 次机会与 1 次分子，每手最多 3 次（翻牌/转牌/河牌）。**
+- 比率指标按「手」计数：**每指标每手最多 1 次机会与 1 次分子**（取该手首个符合定义的机会），与 VPIP 的分母口径一致；不得按决策点重复计数。**街道类指标（如 `checkRaisePct`）例外：按街计数，每街最多 1 次机会与 1 次分子，每手最多 3 次（翻牌/转牌/河牌）。动作级比率（如 L1 侵略性 AF）例外：按动作事件计次，不按手；其机会分母是 call 次数。**
 - 「面对 X」类机会要求：轮到 hero 行动、hero 未弃牌、未全下。
 - 「翻前面对开放加注」指本手恰好一次加注、此前无 3-Bet。hero 对它的响应三分互斥：3-Bet / 冷跟注 / 弃牌，**分子之和必须等于分母**（一致性校验式）。
 - 牌力分类只允许使用 hero 可见信息与摊牌事实；意图类标签（诈唬/价值）必须标注「代理分类」并置 `eligibleForLeakRanking = false`。
@@ -35,7 +35,7 @@ BB/100、`rawProfitBB`、`hands` 已在 [core-metrics.md](core-metrics.md#2-bb10
 | 维度 | 计算式 | 参考带（6max） | 展示门槛 | 标签规则 |
 |---|---|---|---|---|
 | 紧凶度 | 复用 VPIP | ≤ 20% 紧 / 20–28% 均衡 / > 28% 松 | VPIP ≥ 200 | 依 VPIP 带映射（对齐 [core-metrics.md](core-metrics.md#14-v1-样本护栏) §1.4） |
-| 侵略性 | `AF = (翻后 bet + raise 次数) / 翻后 call 次数`（按动作事件计次，不按手） | < 1.5 被动 / 1.5–3 均衡 / > 3 激进 | call ≥ 30 次 | call = 0 且 bet+raise = 0 → `not_applicable`；call = 0 且有进攻 → 「激进」 |
+| 侵略性 | `AF = (翻后 bet + raise 次数) / 翻后 call 次数`（动作级比率，不适用 §1 每手 1 次机会规则） | < 1.5 被动 / 1.5–3 均衡 / > 3 激进 | call ≥ 30 次 | call = 0 且 bet+raise = 0 → `not_applicable`；call = 0 且有进攻 → 「激进」 |
 | 诈唬倾向 | 复合代理：`threeBetPct` 与 `doubleBarrelPct` 各自分带 | 3-Bet ≤ 5% 低 / 5–10% 中 / > 10% 高；双 barrel ≤ 25% 低 / 25–40% 中 / > 40% 高 | 两成分各自达标 | 两成分均高 → 「诈唬倾向高」；均低 → 「直线打法」；否则「混合」 |
 | 弃牌纪律 | `foldToCBetPct` 与 `foldToThreeBetPct` 对照参考带 | fold-to-c-Bet 35–55%、fold-to-3-Bet 45–60% 为「中」 | 两成分 ≥ 30 | 均低于带下限 → 「弃牌纪律弱」；均高于带上限 → 「过度弃牌」；否则「适中」 |
 | 位置纪律 | `VPIP(BTN) − VPIP(UTG)`（精确位置切片） | ≥ 25pp 有 / 10–25pp 中 / < 10pp 弱 | 两个位置各 ≥ 30 | 门槛不足 → `insufficient_sample`，不显示标签 |
@@ -78,9 +78,9 @@ VPIP / PFR 已登记（[core-metrics.md](core-metrics.md#3-vpip)）。补充：
 | id | 分子 | 机会分母 | 展示 / 强结论 | 边界 |
 |---|---|---|---|---|
 | `wtsdPct` | `reachedShowdown` | `sawFlop` | 30 / 200 | — |
-| `wsdPct` | 该手 `potWinnings > 0`（平局拿到份额计入） | `reachedShowdown` | 50 / 200 | 高方差，展示门槛提高到 50 |
+| `wsdPct` | 该手 `potWinnings > 0`（平局拿到份额计入；按任意底池 winner share 之和判断，主池输、边池赢也计 1） | `reachedShowdown` | 50 / 200 | 高方差，展示门槛提高到 50 |
 | `wwsfPct` | 该手 `handNetChips > 0` | `sawFlop` | 30 / 200 | — |
-| `avgShowdownPotChips` | 均值型：`mean(Σ potSettled.amount)` | `reachedShowdown` 手数 | 30 | 非比率，CI `none`；排行 false |
+| `avgShowdownPotChips` | 均值型：`mean(Σ potSettled.amount)`（已结算底池金额，**不含** `uncalledBetReturned`） | `reachedShowdown` 手数 | 30 | 非比率，CI `none`；排行 false |
 
 ## 8. 汇总登记表
 
@@ -110,6 +110,8 @@ VPIP / PFR 已登记（[core-metrics.md](core-metrics.md#3-vpip)）。补充：
 | `avgShowdownPotChips` | L2 摊牌 | 30 | — | none | false |
 
 外加 L1 五维引用上述原始指标；五维不单独进入缓存聚合层，按需由原始指标实时映射（映射纯函数，版本随 `profile-reference-v1`）。
+
+`overlimpPct` 与 `foldToCBetMultiwayPct` 为扩展位：只保留原始计数，不进入本汇总表，也不参与排行。
 
 ## 9. 最低夹具与一致性测试（补充 core-metrics §8）
 
